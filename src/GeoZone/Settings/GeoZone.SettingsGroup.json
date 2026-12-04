@@ -1,0 +1,217 @@
+{
+    "version": 1,
+    "fileType": "FactMetaData",
+    "QGC.MetaData.Facts":
+[
+{
+    "name":         "outlinesOnly",
+    "shortDesc":    "Show only the outlines of geozones on maps",
+    "label":        "Show only the outlines of geozones on maps",
+    "longDesc":     "Draws the geozones on maps without their fill and hatching, to see the map below them. Checks and alerts are the same.",
+    "type":         "bool",
+    "default":      false
+},
+{
+    "name":         "hiddenRestrictions",
+    "shortDesc":    "Restrictions hidden on maps",
+    "label":        "Restrictions hidden on maps",
+    "longDesc":     "Bit mask of the geozone restrictions which are not drawn on maps. Checks and alerts still apply to them.",
+    "type":         "uint32",
+    "default":      0
+},
+{
+    "name":         "altitudeFilter",
+    "shortDesc":    "Only zones near the flight altitudes",
+    "label":        "Only zones near the flight altitudes",
+    "longDesc":     "Hide geozones on maps whose floor is more than 100 m above, or whose ceiling is more than 100 m below, the altitude of the active vehicle in the Fly View or the altitudes of the mission in the Plan View. Checks and alerts still apply to them.",
+    "type":         "bool",
+    "default":      false
+},
+{
+    "name":         "scheduleFilter",
+    "shortDesc":    "Schedule",
+    "label":        "Schedule",
+    "longDesc":     "Which geozones maps show by their schedule: all, those active now, those active now or within 12 hours, or those active during the planned flight (from the planned start to the estimated end, or now without a planned start). Checks and alerts still apply to the others.",
+    "type":         "uint32",
+    "enumStrings":  "All zones,Active now,Active within 12 h,Active at flight time",
+    "enumValues":   "0,1,2,3",
+    "default":      0
+},
+{
+    "name":         "mapSource",
+    "shortDesc":    "Source shown on maps",
+    "label":        "Source shown on maps",
+    "longDesc":     "Key of the only geozone source whose zones maps show, empty for all sources. Checks and alerts still apply to the zones of the other sources.",
+    "type":         "string",
+    "default":      ""
+},
+{
+    "name":         "audioAlerts",
+    "shortDesc":    "Speak flight alerts",
+    "label":        "Speak flight alerts",
+    "type":         "bool",
+    "default":      true
+},
+{
+    "name":         "recordRetention",
+    "shortDesc":    "Keep alert logs and flight records",
+    "label":        "Keep alert logs and flight records",
+    "longDesc":     "How long the daily alert logs and the flight records in the telemetry folder are kept. Older files are deleted when a new one is written.",
+    "type":         "uint32",
+    "enumStrings":  "Forever,30 days,1 year,3 years",
+    "enumValues":   "0,30,365,1095",
+    "default":      0
+},
+{
+    "name":         "includeOperatorDetails",
+    "shortDesc":    "Include operator details in exports",
+    "label":        "Include operator details in exports",
+    "longDesc":     "Add the operator ID and the aircraft's ID, type, EU category and class of the Remote ID settings to the exported briefings and operational intents and to the flight records.",
+    "type":         "bool",
+    "default":      false
+},
+{
+    "name":         "approachExtraDistance",
+    "shortDesc":    "Extra approach distance",
+    "label":        "Extra approach distance",
+    "longDesc":     "Meters added to the horizontal distance at which the vehicle is alerted that it approaches a geozone. The manufacturer's alert thresholds for the vehicle type set that distance from its speed, position accuracy, the reaction time, its braking or turning distance, the wind and a safety margin; this only makes the alerts earlier.",
+    "type":         "double",
+    "units":        "m",
+    "min":          0,
+    "max":          5000,
+    "decimalPlaces": 0,
+    "default":      0
+},
+{
+    "name":         "approachExtraTime",
+    "shortDesc":    "Extra warning time",
+    "label":        "Extra warning time",
+    "longDesc":     "Seconds added to the time before a predicted entry into a geozone at which the vehicle is alerted, and to the approach distances at the current speed and climb rate. The manufacturer's alert thresholds for the vehicle type set the warning time; this only makes the alerts earlier.",
+    "type":         "uint32",
+    "units":        "s",
+    "min":          0,
+    "max":          120,
+    "default":      0
+},
+{
+    "name":         "activationCaution",
+    "shortDesc":    "Caution before zones become active",
+    "label":        "Caution before zones become active",
+    "longDesc":     "Minutes before a time-limited geozone becomes active at which a vehicle inside it or within its approach distances is cautioned, with the time left.",
+    "type":         "uint32",
+    "units":        "min",
+    "min":          1,
+    "max":          120,
+    "default":      10
+},
+{
+    "name":         "trafficEnabled",
+    "shortDesc":    "Check traffic against geozones",
+    "label":        "Check traffic against geozones",
+    "longDesc":     "List the ADS-B and Remote ID aircraft received by QGroundControl within 10 km of the active vehicle which are in or near active geozones, and show an alert when one enters a zone.",
+    "type":         "bool",
+    "default":      false
+},
+{
+    "name":         "qnhHPa",
+    "shortDesc":    "QNH",
+    "label":        "QNH",
+    "longDesc":     "Local sea level pressure (altimeter setting) used to convert geozone limits published as flight levels to approximate heights above mean sea level. 1013.25 hPa is the standard pressure of flight levels.",
+    "type":         "double",
+    "units":        "hPa",
+    "min":          850,
+    "max":          1100,
+    "decimalPlaces": 2,
+    "default":      1013.25
+},
+{
+    "name":         "feedRefreshHours",
+    "shortDesc":    "Feed refresh interval",
+    "label":        "Feed refresh interval",
+    "longDesc":     "Hours after which downloaded geozone feeds are downloaded again.",
+    "type":         "uint32",
+    "units":        "hours",
+    "min":          1,
+    "max":          168,
+    "default":      24
+},
+{
+    "name":         "feedCatalogueUrl",
+    "shortDesc":    "Feed catalogue URL",
+    "label":        "Feed catalogue URL",
+    "longDesc":     "Address of a feed catalogue (GeoZoneFeeds.json format) extending or changing the built-in feeds, like one published by the manufacturer. It is downloaded again with the feeds. Leave empty to use the built-in feeds and the feeds.json file of the geozone data folder only.",
+    "type":         "string",
+    "default":      ""
+},
+{
+    "name":         "liveFeedRefreshMinutes",
+    "shortDesc":    "Live restrictions refresh interval",
+    "label":        "Live restrictions refresh interval",
+    "longDesc":     "Minutes after which feeds of temporary flight restrictions, which change during the day, are downloaded again.",
+    "type":         "uint32",
+    "units":        "min",
+    "min":          5,
+    "max":          240,
+    "default":      15
+},
+{
+    "name":         "staleDays",
+    "shortDesc":    "Outdated data warning",
+    "label":        "Outdated data warning",
+    "longDesc":     "Age in days after which the data of a geozone source is reported as outdated.",
+    "type":         "uint32",
+    "units":        "days",
+    "min":          1,
+    "max":          365,
+    "default":      7
+},
+{
+    "name":         "outdatedInvalid",
+    "shortDesc":    "Treat outdated data as invalid",
+    "label":        "Treat outdated data as invalid",
+    "longDesc":     "Outdated geozone data is shown as expired and uploading a mission asks for confirmation. Its zones are still shown, checked and alerted.",
+    "type":         "bool",
+    "default":      true
+},
+{
+    "name":         "followAreaOfInterest",
+    "shortDesc":    "Download services around the mission and vehicle",
+    "label":        "Download services around the mission and vehicle",
+    "longDesc":     "Download the zones of geozone services taking an area again when the planned mission or the active vehicle leaves the area downloaded.",
+    "type":         "bool",
+    "default":      true
+},
+{
+    "name":         "followMapView",
+    "shortDesc":    "Download services for the map view",
+    "label":        "Download services for the map view",
+    "longDesc":     "Include the area shown on the Fly or Plan map, up to 200 km across, in the area downloaded from geozone services taking an area, a second after the map stops moving.",
+    "type":         "bool",
+    "default":      true
+},
+{
+    "name":         "packSigningKeyFile",
+    "shortDesc":    "Pack signing key",
+    "label":        "Pack signing key",
+    "longDesc":     "Ed25519 private key file (PEM) signing the exported offline packs. Packs are exported unsigned without one.",
+    "type":         "string",
+    "default":      ""
+},
+{
+    "name":         "packPublisherName",
+    "shortDesc":    "Pack publisher",
+    "label":        "Pack publisher",
+    "longDesc":     "Name given as the publisher of the signed offline packs.",
+    "type":         "string",
+    "default":      ""
+},
+{
+    "name":         "trustedPackPublishers",
+    "shortDesc":    "Trusted pack publishers",
+    "label":        "Trusted pack publishers",
+    "longDesc":     "Publishers whose signed offline packs are trusted: a JSON array of objects with their name and Ed25519 public key in base64.",
+    "type":         "string",
+    "default":      ""
+}
+]
+}

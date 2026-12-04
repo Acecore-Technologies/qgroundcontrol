@@ -19,6 +19,9 @@
 #include "AudioOutput.h"
 #include "ColoredSvgImageProvider.h"
 #include "FollowMe.h"
+#ifndef QGC_DISABLE_GEOZONE
+#include "GeoZoneModule.h"
+#endif
 #include "GraphicsSetup.h"
 #include "JoystickManager.h"
 #include "JsonParsing.h"
@@ -235,6 +238,10 @@ void QGCApplication::init()
 
     LogManager::instance()->init();
 
+#ifndef QGC_DISABLE_GEOZONE
+    GeoZoneModule::registerQmlTypes();
+#endif
+
     // Although this should really be in _initForNormalAppBoot putting it here allowws us to create unit tests which pop
     // up more easily
     if (QFontDatabase::addApplicationFont(":/fonts/opensans") < 0) {
@@ -303,6 +310,9 @@ void QGCApplication::_initForNormalAppBoot()
     AudioOutput::instance()->init(SettingsManager::instance()->appSettings()->audioVolume(),
                                   SettingsManager::instance()->appSettings()->audioMuted());
     FollowMe::instance()->init();
+#ifndef QGC_DISABLE_GEOZONE
+    GeoZoneModule::init();
+#endif
     QGCPositionManager::instance()->init();
     NTRIPManager::instance()->init();
     LinkManager::instance()->init();

@@ -115,6 +115,12 @@ option(QGC_TCP_FORWARDING_LINK "Enable MAVLink forwarding through a TCP server l
 # target platform, which is not known until project() has run.
 
 # ============================================================================
+# Feature Options
+# ============================================================================
+
+option(QGC_DISABLE_GEOZONE "Disable Geozones (geo-awareness), see docs/en/qgc-dev-guide/geozones.md" OFF)
+
+# ============================================================================
 # Video Streaming Options
 # ============================================================================
 
