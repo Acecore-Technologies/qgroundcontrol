@@ -3,6 +3,7 @@ import QtQuick.Layouts
 
 import QGroundControl
 import QGroundControl.Controls
+import QGroundControl.GeoZone
 
 RowLayout {
     id:         control
@@ -18,6 +19,11 @@ RowLayout {
     property var    _vehicleInAir:      _activeVehicle ? _activeVehicle.flying || _activeVehicle.landing : false
     property bool   _vtolInFWDFlight:   _activeVehicle ? _activeVehicle.vtolInFwdFlight : false
 
+    GeoZoneReadyStatus {
+        id:         geoZoneReadyStatus
+        visible:    false
+    }
+
     function dropMainStatusIndicator() {
         let overallStatusComponent = _activeVehicle ? overallStatusIndicatorPage : overallStatusOfflineIndicatorPage
         mainWindow.showIndicatorDrawer(overallStatusComponent, control)
@@ -30,7 +36,7 @@ RowLayout {
         Layout.fillHeight:  true
         Layout.preferredWidth: contentWidth + (vehicleMessagesIcon.visible ? vehicleMessagesIcon.width + control.spacing : 0)
         verticalAlignment:  Text.AlignVCenter
-        text:               mainStatusText()
+        text:               geoZoneStatusText(mainStatusText())
         color:              qgcPal.text
         font.pointSize:     ScreenTools.largeFontPointSize
 
@@ -41,6 +47,15 @@ RowLayout {
         property string _armedText:         qsTr("Armed")
         property string _flyingText:        qsTr("Flying")
         property string _landingText:       qsTr("Landing")
+
+        // A vehicle on the ground inside a geozone isn't ready until the pilot confirms the permission, see GeoZoneReadyStatus
+        function geoZoneStatusText(statusText) {
+            if (statusText === _readyToFlyText && geoZoneReadyStatus.notReadyText !== "") {
+                _mainStatusBGColor = "yellow"
+                return _notReadyToFlyText
+            }
+            return statusText
+        }
 
         function mainStatusText() {
             var statusText
@@ -244,6 +259,8 @@ RowLayout {
                     }
                 }
             }
+
+            GeoZoneReadyStatus { }
 
             SettingsGroupLayout {
                 //Layout.fillWidth:   true
