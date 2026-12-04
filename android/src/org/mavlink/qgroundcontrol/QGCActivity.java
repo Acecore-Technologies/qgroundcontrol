@@ -40,6 +40,7 @@ public class QGCActivity extends QtActivity {
 
         QGCUsbSerialManager.initialize(this);
         QGCSDLManager.initialize(this);
+        MDNSManager.initialize(this);
         m_storagePermissionController = new QGCStoragePermissionController(this);
     }
 
@@ -69,6 +70,7 @@ public class QGCActivity extends QtActivity {
     protected void onDestroy() {
         try {
             QGCSDLManager.cleanup();
+            MDNSManager.cleanup();
             releaseMulticastLock();
             QGCUsbSerialManager.cleanup(this);
         } catch (final Exception e) {

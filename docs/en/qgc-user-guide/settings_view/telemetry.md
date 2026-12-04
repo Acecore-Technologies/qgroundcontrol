@@ -17,8 +17,10 @@ This section sets the MAVLink properties and behaviour of _QGroundControl_.
   Generally speaking, you should not turn this off.
 - **Only accept MAVs with the same protocol version:** Set true to only connect to MAVLink 1 or to MAVLink 2 vehicles (Default: True).
 - **Enable MAVLink forwarding:** Enable _QGroundControl_ to forward MAVLink messages from connected vehicles to another UDP endpoint (Default: False).
-  Note that this forwarding is one-way: from QGC to the specified host.
-  Any MAVLink messages that are received from the specified host will be ignored.
+  MAVLink messages that are received from the specified host are passed on to the connected vehicles, so another ground station can work with the vehicle through this one.
+- **Use TCP:** Forward through a TCP server instead of UDP (Default: False).
+  _QGroundControl_ then listens on the port of the forwarding host name setting (5760 if it has none), and the other ground station connects to it as a TCP client.
+  One client is served at a time.
 
 ## Link Status {#link_status}
 

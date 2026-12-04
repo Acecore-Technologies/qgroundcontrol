@@ -94,7 +94,9 @@ qt_add_qml_module(AppSettingsModule
         RemoteIDGpsLocation.qml
         SerialSettings.qml
         SettingsPage.qml
+        TcpServerSettings.qml
         TcpSettings.qml
+        TtysSettings.qml
         UdpSettings.qml
     NO_PLUGIN
 )

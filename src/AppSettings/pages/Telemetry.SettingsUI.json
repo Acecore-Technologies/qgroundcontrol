@@ -19,10 +19,14 @@
         },
         {
             "heading": "MAVLink Forwarding",
-            "keywords": ["forward", "relay", "mavlink forward", "host"],
+            "keywords": ["forward", "relay", "mavlink forward", "host", "tcp"],
             "controls": [
                 {
                     "setting": "mavlinkSettings.forwardMavlink"
+                },
+                {
+                    "setting": "mavlinkSettings.forwardMavlinkByTcp",
+                    "enableWhen": "QGroundControl.settingsManager.mavlinkSettings.forwardMavlink.rawValue"
                 },
                 {
                     "setting": "mavlinkSettings.forwardMavlinkHostName",

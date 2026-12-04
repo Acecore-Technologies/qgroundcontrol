@@ -12,8 +12,14 @@ bool checkStoragePermissions();
 QString getSDCardPath();
 void setKeepScreenOn(bool on);
 void openFileImportDialog(const QString& destPath, std::function<void(const QString&)> callback);
+/// Advertises a DNS-SD service on the local network, named "<serviceName>-<uuid()>". Replaces the service
+/// which was advertised before, if any.
+void broadcast(const QString& serviceName, const QString& serviceType, int port);
+/// Short id which is unique to this run of the application. Lets us recognize our own service advertisement.
+QString uuid();
 
 constexpr const char* kJniQGCActivityClassName = "org/mavlink/qgroundcontrol/QGCActivity";
+constexpr const char* kJniMDNSManagerClassName = "org/mavlink/qgroundcontrol/MDNSManager";
 
 template <typename T>
 class JniLocalRef

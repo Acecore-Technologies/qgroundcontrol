@@ -6,6 +6,7 @@
 #include <QtCore/QStringList>
 #include <QtQmlIntegration/QtQmlIntegration>
 
+#include <atomic>
 #include <limits>
 
 #include "LinkConfiguration.h"
@@ -23,6 +24,13 @@ class SerialLink;
 class UDPConfiguration;
 class UdpIODevice;
 
+#ifdef QGC_ZEROCONF_ENABLED
+namespace QMdnsEngine {
+class Server;
+class Service;
+}
+#endif
+
 /// @brief Manage communication links
 ///        The Link Manager organizes the physical Links. It can manage arbitrary
 ///        links and takes care of connecting them as well assigning the correct
@@ -39,6 +47,7 @@ class LinkManager : public QObject
     Q_PROPERTY(QmlObjectListModel *linkConfigurations READ _qmlLinkConfigurations CONSTANT)
     Q_PROPERTY(QStringList linkTypeStrings READ linkTypeStrings CONSTANT)
     Q_PROPERTY(bool mavlinkSupportForwardingEnabled READ mavlinkSupportForwardingEnabled NOTIFY mavlinkSupportForwardingEnabledChanged)
+    Q_PROPERTY(bool mavlinkReceiveEnabled READ mavlinkReceiveEnabled WRITE setMavlinkReceiveEnabled NOTIFY mavlinkReceiveEnabledChanged)
 
     friend class LinkManagerTest;
 
@@ -66,10 +75,22 @@ public:
     /// Called to signal app shutdown. Disconnects all links while turning off auto-connect.
     Q_INVOKABLE void shutdown();
     Q_INVOKABLE LogReplayLink *startLogReplay(const QString &logFile);
+    /// LinkConfiguration::LinkType of an entry of linkTypeStrings, LinkConfiguration::TypeLast if out of range
+    Q_INVOKABLE int linkTypeForIndex(int index) const;
+    /// Index in linkTypeStrings of a LinkConfiguration::LinkType, -1 for a type which the user cannot create
+    Q_INVOKABLE int linkTypeIndex(int linkType) const;
 
     QList<SharedLinkInterfacePtr> links();
+    /// Names of the link types which the user can create. Use linkTypeForIndex()/linkTypeIndex() to map
+    /// between an entry and its LinkConfiguration::LinkType: not every type is in the list.
     QStringList linkTypeStrings() const;
     bool mavlinkSupportForwardingEnabled() const { return _mavlinkSupportForwardingEnabled; }
+
+    /// False once the application has been inactive for longer than the grace period. Received MAVLink
+    /// data is then dropped, until the application becomes active again. Thread safe.
+    bool mavlinkReceiveEnabled() const;
+    /// Called with false when the application becomes inactive and with true when it becomes active again.
+    void setMavlinkReceiveEnabled(bool enabled);
 
     void loadLinkConfigurationList();
     void saveLinkConfigurationList();
@@ -115,6 +136,7 @@ public:
 
 signals:
     void mavlinkSupportForwardingEnabledChanged();
+    void mavlinkReceiveEnabledChanged();
     void isBluetoothAvailableChanged();
 
 private slots:
@@ -132,6 +154,20 @@ private:
     void _addMAVLinkForwardingLink();
     void _reconnectAutoConnectLinks();
     void _createDynamicForwardLink(const char *linkName, const QString &hostName);
+#ifdef QGC_TCP_FORWARDING_LINK
+    void _createDynamicForwardTcpLink(const char *linkName, const QString &hostName);
+#endif
+    /// Type of the MAVLink forwarding link: a TCP server when forwarding is set to use TCP, else UDP.
+    static LinkConfiguration::LinkType _forwardingLinkType();
+    const QList<QPair<LinkConfiguration::LinkType, QString>> &_userLinkTypes() const;
+#ifdef QGC_ZEROCONF_ENABLED
+    void _addZeroConfAutoConnectLink();
+    void _zeroConfServiceAdded(const QMdnsEngine::Service &service);
+    void _addZeroConfUdpLink(const QString &address, quint16 port);
+    bool _linkExists(LinkConfiguration::LinkType type, const QString &name);
+
+    QMdnsEngine::Server *_zeroConfServer = nullptr;
+#endif
 
     QTimer *_portListTimer = nullptr;
     QmlObjectListModel *_qmlConfigurations = nullptr;
@@ -141,6 +177,9 @@ private:
     bool _configurationsLoaded = false;             ///< true: Link configurations have been loaded
     bool _connectionsSuspended = false;             ///< true: all new connections should not be allowed
     bool _mavlinkSupportForwardingEnabled = false;
+    std::atomic<bool> _mavlinkReceiveEnabled{true}; ///< Atomic: read from the link worker threads
+    std::atomic<qint64> _mavlinkReceiveDisabledMsecs{0}; ///< Steady clock time at which receiving was disabled
+    std::atomic<int> _mavlinkReceiveGraceMsecs{_mavlinkReceiveGraceMsecsDefault};
     uint32_t _mavlinkChannelsUsedBitMask = 1;
     QString _connectionsSuspendedReason;            ///< User visible reason for suspension
 
@@ -151,6 +190,13 @@ private:
     static constexpr const char *_defaultUDPLinkName = "UDP Link (AutoConnect)";
     static constexpr const char *_mavlinkForwardingLinkName = "MAVLink Forwarding Link";
     static constexpr const char *_mavlinkForwardingSupportLinkName = "MAVLink Support Forwarding Link";
+#ifdef QGC_ZEROCONF_ENABLED
+    static constexpr const char *_zeroConfUdpLinkName = "ZeroConf UDP";
+    static constexpr const char *_zeroConfTcpLinkName = "ZeroConf TCP";
+#endif
+
+    /// How long MAVLink data is still received after the application has become inactive
+    static constexpr int _mavlinkReceiveGraceMsecsDefault = 30000;
 
     static constexpr int _autoconnectUpdateTimerMSecs = 1000;
 #ifdef Q_OS_WIN

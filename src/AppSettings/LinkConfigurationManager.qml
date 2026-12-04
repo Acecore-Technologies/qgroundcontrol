@@ -161,12 +161,17 @@ SettingsGroupLayout {
                     label:                  qsTr("Type")
                     enabled:                originalConfig == null
                     model:                  _linkManager.linkTypeStrings
-                    Component.onCompleted:  comboBox.currentIndex = editingConfig.linkType
+                    Component.onCompleted:  comboBox.currentIndex = _linkManager.linkTypeIndex(editingConfig.linkType)
 
                     onActivated: (index) => {
-                        if (index !== editingConfig.linkType) {
+                        var linkType = _linkManager.linkTypeForIndex(index)
+                        if (linkType !== editingConfig.linkType) {
                             var name = nameField.text
-                            editingConfig = _linkManager.createConfiguration(index, name)
+                            var autoConnect = editingConfig.autoConnect
+                            var highLatency = editingConfig.highLatency
+                            editingConfig = _linkManager.createConfiguration(linkType, name)
+                            editingConfig.autoConnect = autoConnect
+                            editingConfig.highLatency = highLatency
                         }
                     }
                 }

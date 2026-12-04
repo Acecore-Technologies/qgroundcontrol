@@ -42,6 +42,12 @@ public:
 
     void checkForLostLogFiles();
 
+#ifdef Q_OS_ANDROID
+    /// Advertises the UDP MAVLink forwarding link on the local network as a "_mavlink._udp" service,
+    /// for ground stations which auto-connect over ZeroConf. Does nothing when forwarding is off or uses TCP.
+    void broadcastForwardLink();
+#endif
+
 signals:
     void vehicleHeartbeatInfo(LinkInterface* link, int vehicleId, int componentId, int vehicleFirmwareType,
                               int vehicleType);
@@ -69,6 +75,9 @@ private:
 
     void _forward(const mavlink_message_t& message);
     void _forwardSupport(const mavlink_message_t& message);
+    /// Passes a message which came in on a forwarding link, that is from another ground station, on to the
+    /// vehicle links.
+    void _forwardToAutopilot(const mavlink_message_t& message);
 
     void _updateCounters(uint8_t mavlinkChannel, const mavlink_message_t& message);
     bool _updateStatus(LinkInterface* link, const SharedLinkInterfacePtr linkPtr, uint8_t mavlinkChannel,

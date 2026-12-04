@@ -732,6 +732,9 @@ public class QGCUsbSerialManager {
                 // On some integrated controllers like the Siyi UNIRC7 the usb device is used for video output.
                 // This in turn causes a security exception when trying to access device info without permission.
                 // We just eat the exception in these cases to prevent log spamming.
+            } catch (Exception e) {
+                // A device which cannot be described must not hide the other ones
+                QGCLogger.w(TAG, "Skipping USB device: " + e);
             }
         }
 

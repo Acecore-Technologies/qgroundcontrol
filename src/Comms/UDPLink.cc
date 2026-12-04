@@ -1,10 +1,15 @@
 #include "UDPLink.h"
 #include "AutoConnectSettings.h"
+#include "LinkManager.h"
 #include "QGCLoggingCategory.h"
 #include "QGCNetworkHelper.h"
 #include "SettingsManager.h"
 
 #include <QtCore/QMutexLocker>
+#ifdef QGC_UDP_ZEROCONF_REGISTER
+#include <QtCore/QSocketNotifier>
+#include <QtCore/QtEndian>
+#endif
 #include <QtCore/QThread>
 #include <QtNetwork/QHostInfo>
 #include <QtNetwork/QNetworkDatagram>
@@ -171,7 +176,7 @@ void UDPConfiguration::addHost(const QString &host, quint16 port)
         return;
     }
 
-    const QHostAddress address(_getIpAddress(cleanHost));
+    const QHostAddress address(getIpAddress(cleanHost));
     if (address.isNull()) {
         qCWarning(UDPLinkLog) << "Could not resolve host:" << cleanHost << "port:" << port << "- will retry on connect";
     }
@@ -208,7 +213,7 @@ void UDPConfiguration::removeHost(const QString &host, quint16 port)
         }
     }
 
-    const QHostAddress resolved(_getIpAddress(cleanHost));
+    const QHostAddress resolved(getIpAddress(cleanHost));
     if (!resolved.isNull()) {
         for (qsizetype i = 0; i < _targetHosts.size(); ++i) {
             const std::shared_ptr<UDPClient> &target = _targetHosts[i];
@@ -242,7 +247,7 @@ void UDPConfiguration::resolveHosts() const
             continue;
         }
 
-        const QString ipAdd = _getIpAddress(target->hostname);
+        const QString ipAdd = getIpAddress(target->hostname);
         if (!ipAdd.isEmpty()) {
             target->address = QHostAddress(ipAdd);
         } else {
@@ -251,7 +256,7 @@ void UDPConfiguration::resolveHosts() const
     }
 }
 
-QString UDPConfiguration::_getIpAddress(const QString &address)
+QString UDPConfiguration::getIpAddress(const QString &address)
 {
     const QHostAddress host(address);
     if (!host.isNull()) {
@@ -347,7 +352,7 @@ void UDPWorker::connectLink()
 
     _udpConfig->resolveHosts();
 
-    qCDebug(UDPLinkLog) << "Attempting to bind to port:" << _udpConfig->localPort();
+    qCDebug(UDPLinkLog) << "Attempting to bind to port:" << _udpConfig->localPort() << _udpConfig->name();
     const bool bindSuccess = _socket->bind(QHostAddress::AnyIPv4, _udpConfig->localPort(), QAbstractSocket::ReuseAddressHint | QAbstractSocket::ShareAddress);
     if (!bindSuccess) {
         qCWarning(UDPLinkLog) << "Failed to bind UDP socket to port" << _udpConfig->localPort();
@@ -371,10 +376,17 @@ void UDPWorker::connectLink()
         qCWarning(UDPLinkLog) << "Failed to join multicast group" << _multicastGroup.toString();
     }
 
+#ifdef QGC_UDP_ZEROCONF_REGISTER
+    _registerZeroconf(_udpConfig->localPort());
+#endif
 }
 
 void UDPWorker::disconnectLink()
 {
+#ifdef QGC_UDP_ZEROCONF_REGISTER
+    _deregisterZeroconf();
+#endif
+
     if (!isConnected()) {
         qCDebug(UDPLinkLog) << "Already disconnected";
         return;
@@ -465,7 +477,9 @@ void UDPWorker::_onSocketReadyRead()
 
         if ((buffer.size() > BUFFER_TRIGGER_SIZE) || (timer.elapsed() > RECEIVE_TIME_LIMIT_MS)) {
             received = true;
-            emit dataReceived(buffer);
+            if (LinkManager::instance()->mavlinkReceiveEnabled()) {
+                emit dataReceived(buffer);
+            }
             buffer.clear();
             (void) timer.restart();
         }
@@ -486,7 +500,10 @@ void UDPWorker::_onSocketReadyRead()
         return;
     }
 
-    emit dataReceived(buffer);
+    // While receiving is disabled the socket is still drained, the data just goes nowhere
+    if (LinkManager::instance()->mavlinkReceiveEnabled()) {
+        emit dataReceived(buffer);
+    }
 }
 
 void UDPWorker::_onSocketBytesWritten(qint64 bytes)
@@ -504,6 +521,72 @@ void UDPWorker::_onSocketErrorOccurred(QUdpSocket::SocketError error)
         _errorEmitted = true;
     }
 }
+
+#ifdef QGC_UDP_ZEROCONF_REGISTER
+void UDPWorker::_zeroconfRegisterCallback(DNSServiceRef sdRef, DNSServiceFlags flags, DNSServiceErrorType errorCode, const char *name, const char *regtype, const char *domain, void *context)
+{
+    Q_UNUSED(sdRef); Q_UNUSED(flags); Q_UNUSED(name); Q_UNUSED(regtype); Q_UNUSED(domain);
+
+    UDPWorker *const worker = static_cast<UDPWorker*>(context);
+    if (errorCode != kDNSServiceErr_NoError) {
+        emit worker->errorOccurred(tr("Zeroconf Register Error: %1").arg(errorCode));
+    }
+}
+
+void UDPWorker::_registerZeroconf(uint16_t port)
+{
+    static constexpr const char *regType = "_qgroundcontrol._udp";
+
+    if (_dnssServiceRef) {
+        qCWarning(UDPLinkLog) << "Already registered zeroconf";
+        return;
+    }
+
+    const DNSServiceErrorType result = DNSServiceRegister(
+        &_dnssServiceRef,
+        0,
+        0,
+        0,
+        regType,
+        NULL,
+        NULL,
+        qToBigEndian(port),
+        0,
+        NULL,
+        &UDPWorker::_zeroconfRegisterCallback,
+        this
+    );
+
+    if (result != kDNSServiceErr_NoError) {
+        _dnssServiceRef = NULL;
+        emit errorOccurred(tr("Error Registering Zeroconf: %1").arg(result));
+        return;
+    }
+
+    const int sockfd = DNSServiceRefSockFD(_dnssServiceRef);
+    if (sockfd == -1) {
+        emit errorOccurred(tr("Invalid sockfd"));
+        return;
+    }
+
+    QSocketNotifier *const socketNotifier = new QSocketNotifier(sockfd, QSocketNotifier::Read, this);
+    (void) connect(socketNotifier, &QSocketNotifier::activated, this, [this, socketNotifier]() {
+        const DNSServiceErrorType error = DNSServiceProcessResult(_dnssServiceRef);
+        if (error != kDNSServiceErr_NoError) {
+            emit errorOccurred(tr("DNSServiceProcessResult Error: %1").arg(error));
+        }
+        socketNotifier->deleteLater();
+    });
+}
+
+void UDPWorker::_deregisterZeroconf()
+{
+    if (_dnssServiceRef) {
+        DNSServiceRefDeallocate(_dnssServiceRef);
+        _dnssServiceRef = NULL;
+    }
+}
+#endif // QGC_UDP_ZEROCONF_REGISTER
 
 /*===========================================================================*/
 

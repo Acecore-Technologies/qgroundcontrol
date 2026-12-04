@@ -23,6 +23,10 @@
 #include "QGCLoggingCategory.h"
 #include "QmlObjectListModel.h"
 #include "SettingsManager.h"
+#ifdef Q_OS_ANDROID
+#include "AndroidInterface.h"
+#include "UDPLink.h"
+#endif
 
 QGC_LOGGING_CATEGORY(MAVLinkProtocolLog, "Comms.MAVLinkProtocol")
 
@@ -107,6 +111,13 @@ void MAVLinkProtocol::receiveBytes(LinkInterface* link, const QByteArray& data)
         return;
     }
 
+    if (!LinkManager::instance()->mavlinkReceiveEnabled()) {
+        return;
+    }
+
+    // What comes in on a forwarding link was sent by another ground station, not by the vehicle
+    const bool fromGroundStation = linkPtr->linkConfiguration()->isForwarding();
+
     for (uint8_t byte : data) {
         const uint8_t mavlinkChannel = link->mavlinkChannel();
         mavlink_message_t message{};
@@ -135,11 +146,16 @@ void MAVLinkProtocol::receiveBytes(LinkInterface* link, const QByteArray& data)
 
         if (!isV1) {
             link->reportMavlinkV2Traffic();
-            _updateCounters(mavlinkChannel, message);
+            // The loss statistics are those of the vehicle link
+            if (!fromGroundStation) {
+                _updateCounters(mavlinkChannel, message);
+            }
         }
-        if (!linkPtr->linkConfiguration()->isForwarding()) {
+        if (!fromGroundStation) {
             _forward(message);
             _forwardSupport(message);
+        } else {
+            _forwardToAutopilot(message);
         }
         _logData(link, message);
 
@@ -221,6 +237,26 @@ void MAVLinkProtocol::_forwardSupport(const mavlink_message_t& message)
     (void)forwardingSupportLink->writeBytesThreadSafe(bytes.constData(), bytes.size());
 }
 
+void MAVLinkProtocol::_forwardToAutopilot(const mavlink_message_t& message)
+{
+    if (message.msgid == MAVLINK_MSG_ID_SETUP_SIGNING) {
+        return;
+    }
+
+    // Passed on as received: a signature made by the other ground station is meant for the vehicle. QGC does
+    // not sign the message with the key of the vehicle link, that would lend its authority to the sender.
+    uint8_t buffer[MAVLINK_MAX_PACKET_LEN];
+    const uint16_t len = mavlink_msg_to_send_buffer(buffer, &message);
+
+    const QList<SharedLinkInterfacePtr> links = LinkManager::instance()->links();
+    for (const SharedLinkInterfacePtr& link : links) {
+        const SharedLinkConfigurationPtr config = link->linkConfiguration();
+        if (config && !config->isForwarding()) {
+            link->writeBytesThreadSafe(reinterpret_cast<const char*>(buffer), len);
+        }
+    }
+}
+
 void MAVLinkProtocol::_logData(LinkInterface* link, const mavlink_message_t& message)
 {
     if (!_logSuspendError && !_logSuspendReplay && _tempLogFile->isOpen()) {
@@ -281,7 +317,7 @@ void MAVLinkProtocol::_logData(LinkInterface* link, const mavlink_message_t& mes
 bool MAVLinkProtocol::_updateStatus(LinkInterface* link, const SharedLinkInterfacePtr linkPtr, uint8_t mavlinkChannel,
                                     const mavlink_message_t& message)
 {
-    if ((_totalReceiveCounter[mavlinkChannel] % 31) == 0) {
+    if (!linkPtr->linkConfiguration()->isForwarding() && ((_totalReceiveCounter[mavlinkChannel] % 31) == 0)) {
         const uint64_t totalSent = _totalReceiveCounter[mavlinkChannel] + _totalLossCounter[mavlinkChannel];
         emit mavlinkMessageStatus(message.sysid, totalSent, _totalReceiveCounter[mavlinkChannel],
                                   _totalLossCounter[mavlinkChannel], _runningLossPercent[mavlinkChannel]);
@@ -399,6 +435,37 @@ void MAVLinkProtocol::checkForLostLogFiles()
         _saveTelemetryLog(fileInfo.filePath());
     }
 }
+
+#ifdef Q_OS_ANDROID
+void MAVLinkProtocol::broadcastForwardLink()
+{
+    MavlinkSettings* const mavlinkSettings = SettingsManager::instance()->mavlinkSettings();
+    if (!mavlinkSettings->forwardMavlink()->rawValue().toBool()) {
+        qCDebug(MAVLinkProtocolLog) << "MAVLink forwarding is off, nothing to advertise";
+        return;
+    }
+    if (mavlinkSettings->forwardMavlinkByTcp()->rawValue().toBool()) {
+        qCDebug(MAVLinkProtocolLog) << "MAVLink forwarding uses TCP, only a UDP link is advertised";
+        return;
+    }
+
+    const SharedLinkInterfacePtr forwardingLink = LinkManager::instance()->mavlinkForwardingLink();
+    if (!forwardingLink) {
+        qCDebug(MAVLinkProtocolLog) << "No MAVLink forwarding link to advertise";
+        return;
+    }
+
+    const UDPConfiguration* const udpConfig =
+        qobject_cast<const UDPConfiguration*>(forwardingLink->linkConfiguration().get());
+    if (!udpConfig) {
+        return;
+    }
+
+    qCDebug(MAVLinkProtocolLog) << "Advertising the MAVLink forwarding link, port" << udpConfig->localPort();
+    AndroidInterface::broadcast(QStringLiteral("TaisyncZeroConf"), QStringLiteral("_mavlink._udp"),
+                                udpConfig->localPort());
+}
+#endif
 
 void MAVLinkProtocol::deleteTempLogFiles()
 {

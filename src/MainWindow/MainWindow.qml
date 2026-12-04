@@ -215,6 +215,20 @@ ApplicationWindow {
         }
     }
 
+    // MAVLink data is not processed while the application is in the background, which keeps the system from
+    // killing it for its CPU usage. Not on Windows, where QGC is expected to carry on behind other windows.
+    Connections {
+        target: Qt.application
+
+        function onActiveChanged() {
+            if (Qt.platform.os === "windows") {
+                return
+            }
+
+            QGroundControl.linkManager.mavlinkReceiveEnabled = Qt.application.active
+        }
+    }
+
     Component {
         id: simpleMessageDialogComponent
 

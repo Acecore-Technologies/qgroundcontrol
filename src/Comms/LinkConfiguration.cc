@@ -3,8 +3,14 @@
 #ifndef QGC_NO_SERIAL_LINK
 #include "SerialLink.h"
 #endif
+#ifdef QGC_TTYS_LINK
+#include "TTYSLink.h"
+#endif
 #include "UDPLink.h"
 #include "TCPLink.h"
+#ifdef QGC_TCP_FORWARDING_LINK
+#include "TCPServerLink.h"
+#endif
 #include "LogReplayLink.h"
 #include "BluetoothLink.h"
 #ifdef QT_DEBUG
@@ -59,12 +65,22 @@ LinkConfiguration *LinkConfiguration::createSettings(int type, const QString &na
         config = new SerialConfiguration(name);
         break;
 #endif
+#ifdef QGC_TTYS_LINK
+    case TypeTtys:
+        config = new TTYSConfiguration(name);
+        break;
+#endif
     case TypeUdp:
         config = new UDPConfiguration(name);
         break;
     case TypeTcp:
         config = new TCPConfiguration(name);
         break;
+#ifdef QGC_TCP_FORWARDING_LINK
+    case TypeTcpServer:
+        config = new TCPServerConfiguration(name);
+        break;
+#endif
     case TypeBluetooth:
         config = new BluetoothConfiguration(name);
         break;
@@ -94,12 +110,22 @@ LinkConfiguration *LinkConfiguration::duplicateSettings(const LinkConfiguration 
         dupe = new SerialConfiguration(qobject_cast<const SerialConfiguration*>(source));
         break;
 #endif
+#ifdef QGC_TTYS_LINK
+    case TypeTtys:
+        dupe = new TTYSConfiguration(qobject_cast<const TTYSConfiguration*>(source));
+        break;
+#endif
     case TypeUdp:
         dupe = new UDPConfiguration(qobject_cast<const UDPConfiguration*>(source));
         break;
     case TypeTcp:
         dupe = new TCPConfiguration(qobject_cast<const TCPConfiguration*>(source));
         break;
+#ifdef QGC_TCP_FORWARDING_LINK
+    case TypeTcpServer:
+        dupe = new TCPServerConfiguration(qobject_cast<const TCPServerConfiguration*>(source));
+        break;
+#endif
     case TypeBluetooth:
         dupe = new BluetoothConfiguration(qobject_cast<const BluetoothConfiguration*>(source));
         break;

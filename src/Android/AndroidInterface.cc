@@ -11,6 +11,7 @@
 #include <QtCore/QMetaObject>
 #include <QtCore/QSharedPointer>
 #include <QtCore/QStandardPaths>
+#include <QtCore/QUuid>
 
 #include "AppSettings.h"
 #include "QGCApplication.h"
@@ -196,6 +197,30 @@ void openFileImportDialog(const QString& destPath, std::function<void(const QStr
             cb(QString());
         }
     }
+}
+
+void broadcast(const QString& serviceName, const QString& serviceType, int port)
+{
+    const QJniObject jServiceName = QJniObject::fromString(QStringLiteral("%1-%2").arg(serviceName, uuid()));
+    const QJniObject jServiceType = QJniObject::fromString(serviceType);
+    QJniObject::callStaticMethod<void>(
+        kJniMDNSManagerClassName,
+        "startBroadcast",
+        "(Ljava/lang/String;Ljava/lang/String;I)V",
+        jServiceName.object<jstring>(),
+        jServiceType.object<jstring>(),
+        static_cast<jint>(port));
+
+    QJniEnvironment env;
+    if (env.checkAndClearExceptions()) {
+        qCWarning(AndroidInterfaceLog) << "Exception in startBroadcast";
+    }
+}
+
+QString uuid()
+{
+    static const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    return id;
 }
 
 static QSharedPointer<QLocks::QLockBase> s_partialWakeLock;

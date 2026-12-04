@@ -10,6 +10,8 @@ By default, QGC auto-detects and connects to common devices:
 - **SiK Radio** — auto-connect SiK telemetry radios
 - **LibrePilot** — auto-connect LibrePilot controllers
 - **UDP** — auto-connect via UDP broadcast
+- **Zero-Conf** — auto-connect to MAVLink services (`_mavlink._udp`, `_mavlink._tcp`) which are advertised on the local network over mDNS.
+  An Android ground station advertises its UDP MAVLink forwarding link this way, and starts with this option turned off.
 - **RTK GPS** — auto-connect RTK GPS base stations
 
 ## NMEA GPS
@@ -26,6 +28,7 @@ Manually create and manage communication links when auto-connect is insufficient
 
 - **Add New Link** — create a link with a name, type, and connection-specific settings:
   - **Serial** — port, baud rate, flow control
+  - **TTYS** (Android) — built-in serial port of the ground station (DataLink1 or DataLink2), baud rate
   - **TCP** — host address, port
   - **UDP** — local port, remote hosts
   - **Bluetooth** — device selection

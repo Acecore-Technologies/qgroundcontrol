@@ -10,6 +10,12 @@
 #include "MavlinkSettings.h"
 #include "AutoConnectSettings.h"
 #include "TCPLink.h"
+#ifdef QGC_TCP_FORWARDING_LINK
+#include "TCPServerLink.h"
+#endif
+#ifdef QGC_TTYS_LINK
+#include "TTYSLink.h"
+#endif
 #include "UDPLink.h"
 
 #include "BluetoothLink.h"
@@ -31,13 +37,35 @@
 #include "MockLink.h"
 #endif
 
+#ifdef QGC_ZEROCONF_ENABLED
+#include <qmdnsengine/browser.h>
+#include <qmdnsengine/cache.h>
+#include <qmdnsengine/mdns.h>
+#include <qmdnsengine/resolver.h>
+#include <qmdnsengine/server.h>
+#include <qmdnsengine/service.h>
+#if defined(Q_OS_ANDROID)
+#include "AndroidInterface.h"
+#endif
+#endif
+
 #include <QtCore/QApplicationStatic>
 #include <QtCore/QTimer>
+
+#include <chrono>
 
 QGC_LOGGING_CATEGORY(LinkManagerLog, "Comms.LinkManager")
 QGC_LOGGING_CATEGORY(LinkManagerVerboseLog, "Comms.LinkManager:verbose")
 
 Q_APPLICATION_STATIC(LinkManager, _linkManagerInstance);
+
+namespace {
+    qint64 steadyClockMsecs()
+    {
+        const auto sinceEpoch = std::chrono::steady_clock::now().time_since_epoch();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(sinceEpoch).count();
+    }
+}
 
 LinkManager::LinkManager(QObject *parent)
     : QObject(parent)
@@ -141,12 +169,22 @@ bool LinkManager::createConnectedLink(SharedLinkConfigurationPtr &config)
         link = std::make_shared<SerialLink>(config);
         break;
 #endif
+#ifdef QGC_TTYS_LINK
+    case LinkConfiguration::TypeTtys:
+        link = std::make_shared<TTYSLink>(config);
+        break;
+#endif
     case LinkConfiguration::TypeUdp:
         link = std::make_shared<UDPLink>(config);
         break;
     case LinkConfiguration::TypeTcp:
         link = std::make_shared<TCPLink>(config);
         break;
+#ifdef QGC_TCP_FORWARDING_LINK
+    case LinkConfiguration::TypeTcpServer:
+        link = std::make_shared<TCPServerLink>(config);
+        break;
+#endif
     case LinkConfiguration::TypeBluetooth:
         link = std::make_shared<BluetoothLink>(config);
         break;
@@ -226,11 +264,13 @@ void LinkManager::_communicationError(const QString &title, const QString &error
 
 SharedLinkInterfacePtr LinkManager::mavlinkForwardingLink()
 {
+    const LinkConfiguration::LinkType forwardingType = _forwardingLinkType();
+
     QMutexLocker locker(&_linksMutex);
 
     for (const SharedLinkInterfacePtr &link : _rgLinks) {
         const SharedLinkConfigurationPtr linkConfig = link->linkConfiguration();
-        if (linkConfig && (linkConfig->type() == LinkConfiguration::TypeUdp) && (linkConfig->name() == _mavlinkForwardingLinkName)) {
+        if (linkConfig && (linkConfig->type() == forwardingType) && (linkConfig->name() == _mavlinkForwardingLinkName)) {
             return link;
         }
     }
@@ -402,12 +442,22 @@ void LinkManager::loadLinkConfigurationList()
                 link = new SerialConfiguration(name);
                 break;
 #endif
+#ifdef QGC_TTYS_LINK
+            case LinkConfiguration::TypeTtys:
+                link = new TTYSConfiguration(name);
+                break;
+#endif
             case LinkConfiguration::TypeUdp:
                 link = new UDPConfiguration(name);
                 break;
             case LinkConfiguration::TypeTcp:
                 link = new TCPConfiguration(name);
                 break;
+#ifdef QGC_TCP_FORWARDING_LINK
+            case LinkConfiguration::TypeTcpServer:
+                link = new TCPServerConfiguration(name);
+                break;
+#endif
             case LinkConfiguration::TypeBluetooth:
                 link = new BluetoothConfiguration(name);
                 break;
@@ -469,20 +519,164 @@ void LinkManager::_addMAVLinkForwardingLink()
         return;
     }
 
+    const LinkConfiguration::LinkType forwardingType = _forwardingLinkType();
+    SharedLinkInterfacePtr otherTypeLink;
     {
         QMutexLocker locker(&_linksMutex);
         for (const SharedLinkInterfacePtr &link : _rgLinks) {
             const SharedLinkConfigurationPtr linkConfig = link->linkConfiguration();
-            if (linkConfig && (linkConfig->type() == LinkConfiguration::TypeUdp) && (linkConfig->name() == _mavlinkForwardingLinkName)) {
+            if (!linkConfig || (linkConfig->name() != _mavlinkForwardingLinkName)) {
+                continue;
+            }
+            if (linkConfig->type() == forwardingType) {
                 // TODO: should we check if the host/port matches the mavlinkForwardHostName setting and update if it does not match?
                 return;
+            }
+            if (linkConfig->isForwarding()) {
+                otherTypeLink = link;
             }
         }
     }
 
+    if (otherTypeLink) {
+        // Forwarding has been switched between UDP and TCP: the link of the previous type is of no use anymore
+        otherTypeLink->disconnect();
+    }
+
     const QString hostName = SettingsManager::instance()->mavlinkSettings()->forwardMavlinkHostName()->rawValue().toString();
+#ifdef QGC_TCP_FORWARDING_LINK
+    if (forwardingType == LinkConfiguration::TypeTcpServer) {
+        _createDynamicForwardTcpLink(_mavlinkForwardingLinkName, hostName);
+        return;
+    }
+#endif
     _createDynamicForwardLink(_mavlinkForwardingLinkName, hostName);
 }
+
+#ifdef QGC_ZEROCONF_ENABLED
+void LinkManager::_addZeroConfAutoConnectLink()
+{
+    // Discovery starts over on every pass: a browser reports a service only once, so it takes a new
+    // browser with an empty cache to bring back a ZeroConf link which has been closed in the meantime.
+    // The browser, its cache and the address resolvers are children of the server.
+    delete _zeroConfServer;
+    _zeroConfServer = nullptr;
+
+    if (!_autoConnectSettings->autoConnectZeroConf()->rawValue().toBool()) {
+        return;
+    }
+
+    _zeroConfServer = new QMdnsEngine::Server(this);
+    QMdnsEngine::Cache *const cache = new QMdnsEngine::Cache(_zeroConfServer);
+    const QMdnsEngine::Browser *const browser = new QMdnsEngine::Browser(_zeroConfServer, QMdnsEngine::MdnsBrowseType, cache, _zeroConfServer);
+    (void) connect(browser, &QMdnsEngine::Browser::serviceAdded, this, &LinkManager::_zeroConfServiceAdded);
+}
+
+bool LinkManager::_linkExists(LinkConfiguration::LinkType type, const QString &name)
+{
+    QMutexLocker locker(&_linksMutex);
+
+    for (const SharedLinkInterfacePtr &link : std::as_const(_rgLinks)) {
+        const SharedLinkConfigurationPtr linkConfig = link->linkConfiguration();
+        if (linkConfig && (linkConfig->type() == type) && (linkConfig->name() == name)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void LinkManager::_addZeroConfUdpLink(const QString &address, quint16 port)
+{
+    qCDebug(LinkManagerLog) << "Adding ZeroConf connection:" << address << port;
+
+    UDPConfiguration *const link = new UDPConfiguration(_zeroConfUdpLinkName);
+    link->addHost(address, port);
+    link->setAutoConnect(true);
+    link->setDynamic(true);
+    SharedLinkConfigurationPtr config = addConfiguration(link);
+    if (!createConnectedLink(config)) {
+        qCWarning(LinkManagerLog) << "Failed to create" << _zeroConfUdpLinkName;
+    }
+}
+
+void LinkManager::_zeroConfServiceAdded(const QMdnsEngine::Service &service)
+{
+    if (!service.type().startsWith("_mavlink")) {
+        return;
+    }
+
+    qCDebug(LinkManagerLog) << "Found Zero-Conf:" << service.type()
+                            << service.name()
+                            << service.hostname()
+                            << service.port()
+                            << service.attributes();
+
+    // Windows doesnt accept trailling dots in mdns
+    // http://www.dns-sd.org/trailingdotsindomainnames.html
+    QString hostname = QString::fromUtf8(service.hostname());
+    if (hostname.endsWith('.')) {
+        hostname.chop(1);
+    }
+
+    if (service.type().startsWith("_mavlink._udp")) {
+        if (_linkExists(LinkConfiguration::TypeUdp, _zeroConfUdpLinkName)) {
+            qCDebug(LinkManagerLog) << "Connection already exist";
+            return;
+        }
+
+#ifdef Q_OS_ANDROID
+        // The MAVLink forwarding link of this device is advertised under a name which ends with our id
+        if (QString::fromUtf8(service.name()).endsWith(AndroidInterface::uuid())) {
+            return;
+        }
+#endif
+
+        const QString address = UDPConfiguration::getIpAddress(hostname);
+        if (!address.isEmpty()) {
+            _addZeroConfUdpLink(address, service.port());
+            return;
+        }
+
+        if (!_zeroConfServer) {
+            return;
+        }
+
+        // The system resolver does not know the host name of the service: ask for its address over mDNS
+        QMdnsEngine::Resolver *const resolver = new QMdnsEngine::Resolver(_zeroConfServer, service.hostname(), nullptr, _zeroConfServer);
+        const quint16 port = service.port();
+        (void) connect(resolver, &QMdnsEngine::Resolver::resolved, this, [this, resolver, port](const QHostAddress &hostAddress) {
+            if (hostAddress.protocol() != QAbstractSocket::IPv4Protocol) {
+                return;
+            }
+
+            resolver->deleteLater();
+
+            if (_linkExists(LinkConfiguration::TypeUdp, _zeroConfUdpLinkName)) {
+                qCDebug(LinkManagerLog) << "Connection already exist";
+                return;
+            }
+
+            _addZeroConfUdpLink(hostAddress.toString(), port);
+        });
+    } else if (service.type().startsWith("_mavlink._tcp")) {
+        if (_linkExists(LinkConfiguration::TypeTcp, _zeroConfTcpLinkName)) {
+            qCDebug(LinkManagerLog) << "Connection already exist";
+            return;
+        }
+
+        TCPConfiguration *const link = new TCPConfiguration(_zeroConfTcpLinkName);
+        link->setHost(hostname);
+        link->setPort(service.port());
+        link->setAutoConnect(true);
+        link->setDynamic(true);
+        SharedLinkConfigurationPtr config = addConfiguration(link);
+        if (!createConnectedLink(config)) {
+            qCWarning(LinkManagerLog) << "Failed to create" << _zeroConfTcpLinkName;
+        }
+    }
+}
+#endif
 
 void LinkManager::_reconnectAutoConnectLinks()
 {
@@ -516,6 +710,9 @@ void LinkManager::_updateAutoConnectLinks()
 
     _addUDPAutoConnectLink();
     _addMAVLinkForwardingLink();
+#ifdef QGC_ZEROCONF_ENABLED
+    _addZeroConfAutoConnectLink();
+#endif
     _reconnectAutoConnectLinks();
 
     const int nmeaSource = _autoConnectSettings->nmeaSource()->rawValue().toInt();
@@ -560,30 +757,95 @@ void LinkManager::shutdown()
     }
 }
 
+const QList<QPair<LinkConfiguration::LinkType, QString>> &LinkManager::_userLinkTypes() const
+{
+    // LinkConfiguration::TypeTcpServer is left out on purpose: such a link only exists as the MAVLink
+    // forwarding link, which LinkManager creates by itself.
+    static const QList<QPair<LinkConfiguration::LinkType, QString>> types = {
+#ifndef QGC_NO_SERIAL_LINK
+        { LinkConfiguration::TypeSerial, tr("Serial") },
+#endif
+#ifdef QGC_TTYS_LINK
+        { LinkConfiguration::TypeTtys, tr("TTYS") },
+#endif
+        { LinkConfiguration::TypeUdp, tr("UDP") },
+        { LinkConfiguration::TypeTcp, tr("TCP") },
+        { LinkConfiguration::TypeBluetooth, tr("Bluetooth") },
+#ifdef QT_DEBUG
+        { LinkConfiguration::TypeMock, tr("Mock Link") },
+#endif
+        { LinkConfiguration::TypeLogReplay, tr("Log Replay") },
+    };
+
+    return types;
+}
+
 QStringList LinkManager::linkTypeStrings() const
 {
-    //-- Must follow same order as enum LinkType in LinkConfiguration.h
     static QStringList list;
     if (!list.isEmpty()) {
         return list;
     }
 
-#ifndef QGC_NO_SERIAL_LINK
-    list += tr("Serial");
-#endif
-    list += tr("UDP");
-    list += tr("TCP");
-    list += tr("Bluetooth");
-#ifdef QT_DEBUG
-    list += tr("Mock Link");
-#endif
-    list += tr("Log Replay");
+    for (const QPair<LinkConfiguration::LinkType, QString> &type : _userLinkTypes()) {
+        list += type.second;
+    }
 
-    if (list.size() != static_cast<int>(LinkConfiguration::TypeLast)) {
+#ifdef QGC_TCP_FORWARDING_LINK
+    static constexpr int hiddenTypeCount = 1;
+#else
+    static constexpr int hiddenTypeCount = 0;
+#endif
+    if ((list.size() + hiddenTypeCount) != static_cast<int>(LinkConfiguration::TypeLast)) {
         qCWarning(LinkManagerLog) << "Internal error";
     }
 
     return list;
+}
+
+int LinkManager::linkTypeForIndex(int index) const
+{
+    const QList<QPair<LinkConfiguration::LinkType, QString>> &types = _userLinkTypes();
+    if ((index < 0) || (index >= types.size())) {
+        return LinkConfiguration::TypeLast;
+    }
+
+    return types.at(index).first;
+}
+
+int LinkManager::linkTypeIndex(int linkType) const
+{
+    const QList<QPair<LinkConfiguration::LinkType, QString>> &types = _userLinkTypes();
+    for (int i = 0; i < types.size(); i++) {
+        if (types.at(i).first == linkType) {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+bool LinkManager::mavlinkReceiveEnabled() const
+{
+    if (_mavlinkReceiveEnabled) {
+        return true;
+    }
+
+    return (steadyClockMsecs() - _mavlinkReceiveDisabledMsecs) <= _mavlinkReceiveGraceMsecs;
+}
+
+void LinkManager::setMavlinkReceiveEnabled(bool enabled)
+{
+    if (enabled == _mavlinkReceiveEnabled) {
+        return;
+    }
+
+    if (!enabled) {
+        _mavlinkReceiveDisabledMsecs = steadyClockMsecs();
+    }
+    _mavlinkReceiveEnabled = enabled;
+
+    emit mavlinkReceiveEnabledChanged();
 }
 
 void LinkManager::endConfigurationEditing(LinkConfiguration *config, LinkConfiguration *editedConfig)
@@ -768,6 +1030,33 @@ void LinkManager::_createDynamicForwardLink(const char *linkName, const QString 
     createConnectedLink(config);
 
     qCDebug(LinkManagerLog) << "New dynamic MAVLink forwarding port added:" << linkName << " hostname:" << hostName;
+}
+
+#ifdef QGC_TCP_FORWARDING_LINK
+void LinkManager::_createDynamicForwardTcpLink(const char *linkName, const QString &hostName)
+{
+    TCPServerConfiguration* const tcpServerConfig = new TCPServerConfiguration(linkName);
+
+    tcpServerConfig->setDynamic(true);
+    tcpServerConfig->setForwarding(true);
+    tcpServerConfig->setHost(hostName);
+
+    SharedLinkConfigurationPtr config = addConfiguration(tcpServerConfig);
+    createConnectedLink(config);
+
+    qCDebug(LinkManagerLog) << "New dynamic MAVLink forwarding TCP server added:" << linkName << " port:" << tcpServerConfig->port();
+}
+#endif
+
+LinkConfiguration::LinkType LinkManager::_forwardingLinkType()
+{
+#ifdef QGC_TCP_FORWARDING_LINK
+    if (SettingsManager::instance()->mavlinkSettings()->forwardMavlinkByTcp()->rawValue().toBool()) {
+        return LinkConfiguration::TypeTcpServer;
+    }
+#endif
+
+    return LinkConfiguration::TypeUdp;
 }
 
 bool LinkManager::isLinkUSBDirect([[maybe_unused]] const LinkInterface *link)

@@ -1429,6 +1429,12 @@ bool Vehicle::xConfigMotors()
 void Vehicle::_activeVehicleChanged(Vehicle *newActiveVehicle)
 {
     _isActiveVehicle = newActiveVehicle == this;
+
+#ifdef Q_OS_ANDROID
+    if (_isActiveVehicle) {
+        MAVLinkProtocol::instance()->broadcastForwardLink();
+    }
+#endif
 }
 
 QGeoCoordinate Vehicle::homePosition()

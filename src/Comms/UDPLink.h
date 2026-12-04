@@ -11,6 +11,12 @@
 
 #include <atomic>
 
+// The "_qgroundcontrol._udp" service of a UDP link is registered through dns_sd, which only Apple platforms provide
+#if defined(QGC_ZEROCONF_ENABLED) && (defined(Q_OS_MACOS) || defined(Q_OS_IOS))
+#define QGC_UDP_ZEROCONF_REGISTER
+#include <dns_sd.h>
+#endif
+
 class QUdpSocket;
 class QThread;
 
@@ -87,14 +93,16 @@ public:
     quint16 localPort() const { return _localPort; }
     void setLocalPort(quint16 port) { if (port != _localPort) { _localPort = port; emit localPortChanged(); } }
 
+    /// Resolves a host name with the system resolver.
+    ///     @return The IPv4 address of the host, the address itself if it already is one, empty if unknown
+    static QString getIpAddress(const QString &address);
+
 signals:
     void hostListChanged();
     void localPortChanged();
 
 private:
     void _updateHostList();
-
-    static QString _getIpAddress(const QString &address);
 
     QStringList _hostList;
     QList<std::shared_ptr<UDPClient>> _targetHosts;
@@ -143,6 +151,14 @@ private:
     QSet<QHostAddress> _localAddresses;
 
     static const QHostAddress _multicastGroup;
+
+#ifdef QGC_UDP_ZEROCONF_REGISTER
+    void _registerZeroconf(uint16_t port);
+    void _deregisterZeroconf();
+    static void _zeroconfRegisterCallback(DNSServiceRef sdRef, DNSServiceFlags flags, DNSServiceErrorType errorCode, const char *name, const char *regtype, const char *domain, void *context);
+
+    DNSServiceRef _dnssServiceRef = nullptr;
+#endif
 };
 
 /*===========================================================================*/

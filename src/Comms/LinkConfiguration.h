@@ -100,13 +100,20 @@ public:
     virtual void copyFrom(const LinkConfiguration *source);
 
     /// The link types supported by QGC
-    /// Any changes here MUST be reflected in LinkManager::linkTypeStrings()
+    /// Any changes here MUST be reflected in LinkManager::_userLinkTypes().
+    /// The values are stored with the saved link configurations, so the order must not change.
     enum LinkType {
 #ifndef QGC_NO_SERIAL_LINK
         TypeSerial,     ///< Serial Link
 #endif
+#ifdef QGC_TTYS_LINK
+        TypeTtys,       ///< POSIX serial link on a built-in UART (Android ground stations)
+#endif
         TypeUdp,        ///< UDP Link
         TypeTcp,        ///< TCP Link
+#ifdef QGC_TCP_FORWARDING_LINK
+        TypeTcpServer,  ///< TCP Server Link, only created dynamically for MAVLink forwarding
+#endif
         TypeBluetooth,  ///< Bluetooth Link
 #ifdef QT_DEBUG
         TypeMock,       ///< Mock Link for Unitesting

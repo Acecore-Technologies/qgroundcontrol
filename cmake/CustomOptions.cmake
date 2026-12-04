@@ -109,6 +109,10 @@ option(QGC_ENABLE_LZ4 "Enable LZ4 decompression support" OFF)
 # ============================================================================
 
 option(QGC_NO_SERIAL_LINK "Disable serial port communication" OFF)
+option(QGC_ZEROCONF_ENABLED "Enable ZeroConf/mDNS discovery of MAVLink services" ON)
+option(QGC_TCP_FORWARDING_LINK "Enable MAVLink forwarding through a TCP server link" ON)
+# QGC_TTYS_LINK is declared in src/Comms/CMakeLists.txt: its default depends on the
+# target platform, which is not known until project() has run.
 
 # ============================================================================
 # Video Streaming Options

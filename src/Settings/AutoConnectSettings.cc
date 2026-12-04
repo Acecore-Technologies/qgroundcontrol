@@ -132,4 +132,18 @@ DECLARE_SETTINGSFACT_NO_FUNC(AutoConnectSettings, autoConnectNmeaBaud)
     return _autoConnectNmeaBaudFact;
 }
 
-
+DECLARE_SETTINGSFACT_NO_FUNC(AutoConnectSettings, autoConnectZeroConf)
+{
+    if (!_autoConnectZeroConfFact) {
+        _autoConnectZeroConfFact = _createSettingsFact(autoConnectZeroConfName);
+#if defined(Q_OS_IOS) || !defined(QGC_ZEROCONF_ENABLED)
+        _autoConnectZeroConfFact->setUserVisible(false);
+#endif
+#ifdef Q_OS_ANDROID
+        // An Android device advertises its own MAVLink forwarding link over ZeroConf. It starts with ZeroConf
+        // auto-connect off, so that two such devices do not connect to each other.
+        _autoConnectZeroConfFact->setRawValue(false);
+#endif
+    }
+    return _autoConnectZeroConfFact;
+}
