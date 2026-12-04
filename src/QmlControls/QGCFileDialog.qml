@@ -17,8 +17,12 @@ Item {
     property string title
     property bool   selectFolder:   false
     property string defaultSuffix:  ""
+    property string fileName:       ""  ///< Name proposed when saving, without the folder
+    property bool   selectMultiple: false   ///< Loads several files, see acceptedForLoadFiles
 
     signal acceptedForLoad(string file)
+    /// Emitted instead of acceptedForLoad with selectMultiple. The mobile file picker chooses one file.
+    signal acceptedForLoadFiles(var files)
     signal acceptedForSave(string file)
     signal rejected
     signal fileImportedNotify           // Emitted on a successful import so the open dialog can refresh its list.
@@ -31,15 +35,23 @@ Item {
             if (testFile.length === 0) {
                 _root.rejected()
             } else {
-                _root.acceptedForLoad(testFile)
+                _root._acceptForLoad(testFile)
             }
         } else if (_mobileDlg && folder.length !== 0) {
             mobileFileOpenDialogFactory.open()
         } else if (selectFolder) {
             fullFolderDialog.open()
         } else {
-            fullFileDialog.fileMode = FileDialog.OpenFile
+            fullFileDialog.fileMode = selectMultiple ? FileDialog.OpenFiles : FileDialog.OpenFile
             fullFileDialog.open()
+        }
+    }
+
+    function _acceptForLoad(file) {
+        if (selectMultiple) {
+            acceptedForLoadFiles([ file ])
+        } else {
+            acceptedForLoad(file)
         }
     }
 
@@ -57,6 +69,9 @@ Item {
             mobileFileSaveDialogFactory.open()
         } else {
             fullFileDialog.fileMode = FileDialog.SaveFile
+            if (fileName !== "") {
+                fullFileDialog.selectedFile = (folder.startsWith("/") ? "file://" : "file:///") + folder + "/" + fileName
+            }
             fullFileDialog.open()
         }
     }
@@ -129,6 +144,14 @@ Item {
         defaultSuffix:  _root.defaultSuffix
 
         onAccepted: {
+            if (fileMode == FileDialog.OpenFiles) {
+                var files = []
+                for (var i = 0; i < selectedFiles.length; i++) {
+                    files.push(QGCFileDialogController.urlToLocalFile(selectedFiles[i]))
+                }
+                _root.acceptedForLoadFiles(files)
+                return
+            }
             var fullPath = QGCFileDialogController.urlToLocalFile(selectedFile)
             if (fileMode == FileDialog.OpenFile) {
                 _root.acceptedForLoad(fullPath)
@@ -188,7 +211,7 @@ Item {
 
                         onClicked: {
                             mobileFileOpenDialog.close()
-                            _root.acceptedForLoad(QGCFileDialogController.fullyQualifiedFilename(folder, modelData))
+                            _root._acceptForLoad(QGCFileDialogController.fullyQualifiedFilename(folder, modelData))
                         }
 
                         onHamburgerClicked: {
@@ -279,6 +302,7 @@ Item {
                     QGCTextField {
                         id:                 filenameTextField
                         Layout.fillWidth:   true
+                        text:               _root.fileName
                         onTextChanged:      replaceMessage.visible = false
                     }
                 }
