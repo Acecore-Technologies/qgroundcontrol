@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include <QtCore/QTimer>
+
 #include "AppMessages.h"
 #include "QGCLoggingCategory.h"
 #include "TerrainQuery.h"
@@ -164,9 +166,19 @@ void TerrainQueryCoordinator::sendROICommand(const QGeoCoordinate& coord, MAV_FR
 
 void TerrainQueryCoordinator::updateAltAboveTerrain()
 {
-    // Throttle: no query sooner than 500 ms after the last one. Any requests that miss
-    // this window are fine — the next coordinateChanged will re-trigger us.
+    // Throttle: no query sooner than 500 ms after the last one. A request which misses
+    // this window is looked at again after it: a vehicle which stops right after this
+    // change sends no further one, and would keep the height above terrain of its
+    // previous position.
     if (_altQueryTimer.elapsed() < kAltQueryMinIntervalMs) {
+        if (!_altQueryDeferred) {
+            _altQueryDeferred = true;
+            const int remaining = qMax(1, static_cast<int>(kAltQueryMinIntervalMs - _altQueryTimer.elapsed()));
+            QTimer::singleShot(remaining, this, [this]() {
+                _altQueryDeferred = false;
+                updateAltAboveTerrain();
+            });
+        }
         return;
     }
 
@@ -208,6 +220,17 @@ void TerrainQueryCoordinator::_altitudeAboveTerrainReceived(bool success, QList<
 {
     if (!success) {
         qCDebug(TerrainQueryCoordinatorLog) << "_altitudeAboveTerrainReceived: terrain data not available";
+        // The previous value is for another position
+        _vehicle->altitudeAboveTerr()->setRawValue(qQNaN());
+        // The failure may pass, like a terrain tile which couldn't be downloaded. A vehicle which stays where it
+        // is isn't queried again for its position, so it is after a while.
+        constexpr int retryMSecs = 5000;
+        QTimer::singleShot(retryMSecs, this, [this]() {
+            if (qIsNaN(_vehicle->altitudeAboveTerr()->rawValue().toDouble())) {
+                _altLastCoord = QGeoCoordinate();
+                updateAltAboveTerrain();
+            }
+        });
     } else {
         const double terrainAltitude     = heights[0];
         const double altitudeAboveTerrain = _vehicle->altitudeAMSL()->rawValue().toDouble() - terrainAltitude;

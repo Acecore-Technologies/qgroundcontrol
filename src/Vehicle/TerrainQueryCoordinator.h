@@ -64,6 +64,7 @@ private:
     QGeoCoordinate                     _roiCoordinate;
 
     QElapsedTimer                      _altQueryTimer;
+    bool                               _altQueryDeferred = false;
     QPointer<TerrainAtCoordinateQuery> _altQuery;
     QGeoCoordinate                     _altLastCoord;
     float                              _altLastRelAlt = qQNaN();
