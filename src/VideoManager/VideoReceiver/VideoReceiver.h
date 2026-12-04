@@ -33,17 +33,23 @@ public:
     bool lowLatency() const { return _lowLatency; }
     int rtpJitterLatencyMs() const { return _rtpJitterLatencyMs; }
     bool autoReconnect() const { return _autoReconnect; }
+    QString forwardHost() const { return _forwardHost; }
     QGCVideoStreamInfo *videoStreamInfo() { return _videoStreamInfo; }
     QString recordingOutput() const { return _recordingOutput; }
 
     virtual void setSink(VideoSinkHandle sink) { if (sink != _sink) { _sink = sink; emit sinkChanged(_sink); } }
     virtual void setWidget(QQuickItem *widget) { if (widget != _widget) { _widget = widget; emit widgetChanged(_widget); } }
     void setName(const QString &name) { if (name != _name) { _name = name; emit nameChanged(_name); } }
-    void setUri(const QString &uri) { if (uri != _uri) { _uri = uri; emit uriChanged(_uri); } }
+    // A null _uri compares equal to an empty uri: store the empty one anyway, otherwise the receiver never
+    // leaves the "no uri set yet" state and VideoManager::_updateVideoUri() reports a change on every call.
+    void setUri(const QString &uri) { if ((uri != _uri) || _uri.isNull()) { _uri = uri; emit uriChanged(_uri); } }
     void setStarted(bool started) { if (started != _started) { _started = started; emit startedChanged(_started); } }
     void setLowLatency(bool lowLatency) { if (lowLatency != _lowLatency) { _lowLatency = lowLatency; emit lowLatencyChanged(_lowLatency); } }
     void setRtpJitterLatencyMs(int ms) { if (ms != _rtpJitterLatencyMs) { _rtpJitterLatencyMs = ms; emit rtpJitterLatencyMsChanged(_rtpJitterLatencyMs); } }
     void setAutoReconnect(bool enabled) { if (enabled != _autoReconnect) { _autoReconnect = enabled; emit autoReconnectChanged(_autoReconnect); } }
+    /// "host[:port]" the received stream is forwarded to as RTP over UDP; empty disables forwarding.
+    /// Takes effect with the next start(). Backends without forwarding support ignore it.
+    void setForwardHost(const QString &forwardHost) { if (forwardHost != _forwardHost) { _forwardHost = forwardHost; emit forwardHostChanged(_forwardHost); } }
     void setVideoStreamInfo(QGCVideoStreamInfo *videoStreamInfo) { if (videoStreamInfo != _videoStreamInfo) { _videoStreamInfo = videoStreamInfo; emit videoStreamInfoChanged(); } }
 
     // QMediaFormat::FileFormat
@@ -84,6 +90,7 @@ signals:
     void lowLatencyChanged(bool lowLatency);
     void rtpJitterLatencyMsChanged(int ms);
     void autoReconnectChanged(bool enabled);
+    void forwardHostChanged(const QString &forwardHost);
     void videoStreamInfoChanged();
     void widgetChanged(QQuickItem *widget);
 
@@ -103,6 +110,10 @@ public slots:
     virtual void startRecording(const QString &videoFile, FILE_FORMAT format) = 0;
     virtual void stopRecording() = 0;
     virtual void takeScreenshot(const QString &imageFile) = 0;
+    /// Stop/continue decoding while the stream itself keeps running (recording and forwarding are not affected).
+    /// The paused state survives a restart of the stream. Backends which cannot pause keep decoding.
+    virtual void pauseDecoding() {}
+    virtual void resumeDecoding() {}
 
 protected:
     VideoSinkHandle _sink = nullptr;
@@ -119,6 +130,7 @@ protected:
     int _rtpJitterLatencyMs = 80;
     // Written live on the GUI thread, read on the receiver worker thread.
     std::atomic<bool> _autoReconnect = true;     ///< RTSP/UDP auto-reconnect with exponential backoff on watchdog/error.
+    QString _forwardHost;
     bool _resetVideoSink = false;
     bool _endOfStream = false;
     bool _removingDecoder = false;

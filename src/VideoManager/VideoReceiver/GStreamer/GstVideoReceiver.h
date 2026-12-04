@@ -73,6 +73,8 @@ public slots:
     void startRecording(const QString &videoFile, FILE_FORMAT format) override;
     void stopRecording() override;
     void takeScreenshot(const QString &imageFile) override;
+    void pauseDecoding() override;
+    void resumeDecoding() override;
 
     /// Dump the current pipeline graph to GST_DEBUG_DUMP_DOT_DIR (if set) plus
     /// CacheLocation/qgc-pipeline-dot for field-bug-report bundles. No-op when
@@ -91,6 +93,12 @@ private:
 
     GstElement *_makeDecoder();
     static GstElement* _makeFileSink(const QString& videoFile, FILE_FORMAT format, const GstCaps* inputCaps);
+    /// Splits the forward target setting ("host", "host:port" or "[ipv6]:port") into its parts.
+    /// The port defaults to 8000. Returns false when the target is not usable.
+    static bool _parseForwardHost(const QString &forwardHost, QString &host, int &port);
+    /// RTP payloader + udpsink for the H.264/H.265 elementary stream described by @p inputCaps,
+    /// or nullptr when the stream cannot be forwarded.
+    static GstElement *_makeForwardSink(const QString &host, int port, const GstCaps *inputCaps);
 
     void _onNewSourcePad(GstPad *pad);
     void _onNewDecoderPad(GstPad *pad);
@@ -105,6 +113,7 @@ private:
     bool _unlinkBranch(GstElement *from);
     void _shutdownDecodingBranch();
     void _shutdownRecordingBranch();
+    void _startForwarding(GstPad *sourcePad);
     void _logDecodebin3SelectedCodec(GstElement *decodebin3);
 
     bool _needDispatch();
@@ -132,6 +141,10 @@ private:
     GstElement *_pipeline = nullptr;
     mutable QMutex _pipelineMutex;  // serializes _pipeline mutation (worker) vs read in _onBusMessage (streaming thread)
     GstElement *_recorderValve = nullptr;
+    GstElement *_forwardValve = nullptr;  // only present while forwarding is configured
+    QString _forwardAddress;
+    int _forwardPort = 0;
+    std::atomic<bool> _forwardSendErrorLogged = false;  // set on a streaming thread (bus sync handler)
     GstElement *_source = nullptr;
     GstElement *_tee = nullptr;
     GstElement *_videoSink = nullptr;
@@ -146,6 +159,7 @@ private:
     GstPad *_eosProbePad = nullptr;  // ref-held: probe install pad, kept so removal targets the right pad regardless of _decoder lifecycle
     gulong _keyframeWatchId = 0;
     bool _recordingStopRequested = false;
+    std::atomic<bool> _decodingPaused = false;  // written on the worker thread, read when a streaming thread opens the decoder valve
 
     mutable QMutex _decoderNameMutex;  // QString refcount isn't thread-safe across reader/writer threads
     QString _decoderName;

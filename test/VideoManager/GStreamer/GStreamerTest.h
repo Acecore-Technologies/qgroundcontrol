@@ -97,6 +97,11 @@ private slots:
     void _testSourceFactorySchemeCaseInsensitive();
     void _testSourceFactoryNegativeLatencyClamped();
     void _testSourceFactoryDynamicRtpLinkFailureCleansJitterBuffer();
+    void _testForwardHostParsing_data();
+    void _testForwardHostParsing();
+    void _testForwardSinkPayloader_data();
+    void _testForwardSinkPayloader();
+    void _testReceiverForwardsWhileDecodingIsPaused();
     void _testColorimetryColorRangeMapping();
     void _testPixelFormatAcceptedButNotAdvertised();
     void _testAdvertisedFormatListMatchesTable();

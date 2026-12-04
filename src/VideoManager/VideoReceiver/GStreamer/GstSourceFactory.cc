@@ -398,6 +398,14 @@ GstElement* buildUdpSource(const QUrl& sourceUrl, bool isUdpH264, bool isUdpH265
 #endif
     g_object_set(source, "uri", udpUri.constData(), "buffer-size", udpBufferSize, nullptr);
 
+#ifdef Q_OS_ANDROID
+    if (isUdpH264 || isUdpH265) {
+        // Acecore ground units get multicast video on their wired interface; udpsrc only uses this
+        // property when the address of the stream is a multicast group.
+        g_object_set(source, "multicast-iface", "eth0", nullptr);
+    }
+#endif
+
     GstCaps* caps = nullptr;
     if (isUdpH264) {
         caps = gst_caps_from_string(

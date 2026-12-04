@@ -4,6 +4,7 @@ target_sources(${CMAKE_PROJECT_NAME}
     PRIVATE
         GStreamerTest.cc
         GStreamerTest.h
+        Forwarding/GStreamerForwardingTest.cc
         HwBuffers/common/GStreamerHwBuffersCommonTest.cc
         HwBuffers/d3d/GStreamerD3DTest.cc
         HwBuffers/dmabuf/GStreamerDmaBufTest.cc

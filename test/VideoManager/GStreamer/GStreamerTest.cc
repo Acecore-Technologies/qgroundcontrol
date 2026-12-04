@@ -912,6 +912,27 @@ QGC_GST_SKIP_TEST(_testSourceFactoryUdpMpegTs)
 QGC_GST_SKIP_TEST(_testSourceFactorySchemeCaseInsensitive)
 QGC_GST_SKIP_TEST(_testSourceFactoryNegativeLatencyClamped)
 QGC_GST_SKIP_TEST(_testSourceFactoryDynamicRtpLinkFailureCleansJitterBuffer)
+
+void GStreamerTest::_testForwardHostParsing_data()
+{
+    QTest::addColumn<QString>("forwardHost");
+    QTest::addColumn<bool>("valid");
+    QTest::addColumn<QString>("host");
+    QTest::addColumn<int>("port");
+    QTest::newRow("gstreamer-disabled") << QString() << false << QString() << 0;
+}
+
+QGC_GST_SKIP_TEST(_testForwardHostParsing)
+
+void GStreamerTest::_testForwardSinkPayloader_data()
+{
+    QTest::addColumn<QString>("capsString");
+    QTest::addColumn<QString>("payloaderFactory");
+    QTest::newRow("gstreamer-disabled") << QString() << QString();
+}
+
+QGC_GST_SKIP_TEST(_testForwardSinkPayloader)
+QGC_GST_SKIP_TEST(_testReceiverForwardsWhileDecodingIsPaused)
 QGC_GST_SKIP_TEST(_testColorimetryColorRangeMapping)
 QGC_GST_SKIP_TEST(_testPixelFormatAcceptedButNotAdvertised)
 QGC_GST_SKIP_TEST(_testAdvertisedFormatListMatchesTable)

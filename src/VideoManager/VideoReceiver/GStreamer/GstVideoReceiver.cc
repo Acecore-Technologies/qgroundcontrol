@@ -6,6 +6,8 @@
 // _source-->_tee
 //              |
 //              +-->queue-->_recorderValve[-->_fileSink]
+//              |
+//              +-->queue-->_forwardValve[-->payloader-->udpsink]   (only when a forward host is set)
 //-----------------------------------------------------------------------------
 
 #include "GstVideoReceiver.h"
@@ -32,6 +34,9 @@ QGC_LOGGING_CATEGORY(GstVideoReceiverLog, "Video.GStreamer.GstVideoReceiver")
 namespace {
 // kEosTimeoutNs: bus wait budget for EOS/ERROR during stop(); 3 s covers slow hw decoders.
 constexpr GstClockTime kEosTimeoutNs = 3 * GST_SECOND;
+
+constexpr int kDefaultForwardPort = 8000;
+constexpr const char *kForwardSinkName = "forwardsink";
 
 // Refs the element's first src pad into *userData and stops iterating. Resync is handled
 // internally by gst_element_foreach_src_pad (unlike a bare gst_iterator_next loop).
@@ -70,6 +75,25 @@ const char* recordingParserFactory(const GstCaps* caps)
         }
         if (gst_structure_has_name(structure, "video/x-h265")) {
             return "h265parse";
+        }
+    }
+
+    return nullptr;
+}
+
+const char *forwardPayloaderFactory(const GstCaps *caps)
+{
+    if (!caps || gst_caps_is_any(caps) || gst_caps_is_empty(caps)) {
+        return nullptr;
+    }
+
+    for (guint i = 0; i < gst_caps_get_size(caps); ++i) {
+        const GstStructure *structure = gst_caps_get_structure(caps, i);
+        if (gst_structure_has_name(structure, "video/x-h264")) {
+            return "rtph264pay";
+        }
+        if (gst_structure_has_name(structure, "video/x-h265")) {
+            return "rtph265pay";
         }
     }
 
@@ -137,6 +161,10 @@ void GstVideoReceiver::start(uint32_t timeout)
 
     GstElement *decoderQueue = nullptr;
     GstElement *recorderQueue = nullptr;
+    GstElement *forwardQueue = nullptr;
+
+    _forwardValve = nullptr;
+    _forwardSendErrorLogged = false;
 
     do {
         _tee = gst_element_factory_make("tee", nullptr);
@@ -206,6 +234,34 @@ void GstVideoReceiver::start(uint32_t timeout)
         // starts later, the newly linked parser receives the negotiated codec configuration.
         gst_util_set_object_arg(G_OBJECT(_recorderValve), "drop-mode", "forward-sticky-events");
 
+        if (!_forwardHost.isEmpty()) {
+            if (_parseForwardHost(_forwardHost, _forwardAddress, _forwardPort)) {
+                forwardQueue = gst_element_factory_make("queue", nullptr);
+                if (!forwardQueue) {
+                    qCCritical(GstVideoReceiverLog) << "gst_element_factory_make('queue') failed";
+                    break;
+                }
+
+                // Leaky, so a forward target which cannot be reached (udpsink stuck in send) costs
+                // forwarded packets instead of stalling the tee and with it display and recording.
+                g_object_set(forwardQueue,
+                             "leaky", 2,
+                             nullptr);
+
+                _forwardValve = gst_element_factory_make("valve", nullptr);
+                if (!_forwardValve) {
+                    qCCritical(GstVideoReceiverLog) << "gst_element_factory_make('valve') failed";
+                    break;
+                }
+
+                g_object_set(_forwardValve,
+                             "drop", TRUE,
+                             nullptr);
+            } else {
+                qCWarning(GstVideoReceiverLog) << "Video forwarding disabled, invalid forward host:" << _forwardHost;
+            }
+        }
+
         _pipeline = gst_pipeline_new("receiver");
         if (!_pipeline) {
             qCCritical(GstVideoReceiverLog) << "gst_pipeline_new() failed";
@@ -233,6 +289,9 @@ void GstVideoReceiver::start(uint32_t timeout)
         }
 
         gst_bin_add_many(GST_BIN(_pipeline), _source, _tee, decoderQueue, _decoderValve, recorderQueue, _recorderValve, nullptr);
+        if (_forwardValve) {
+            gst_bin_add_many(GST_BIN(_pipeline), forwardQueue, _forwardValve, nullptr);
+        }
 
         pipelineUp = true;
 
@@ -253,6 +312,11 @@ void GstVideoReceiver::start(uint32_t timeout)
 
         if (!gst_element_link_many(_tee, recorderQueue, _recorderValve, nullptr)) {
             qCCritical(GstVideoReceiverLog) << "Unable to link recorder queue";
+            break;
+        }
+
+        if (_forwardValve && !gst_element_link_many(_tee, forwardQueue, _forwardValve, nullptr)) {
+            qCCritical(GstVideoReceiverLog) << "Unable to link forward queue";
             break;
         }
 
@@ -281,6 +345,8 @@ void GstVideoReceiver::start(uint32_t timeout)
         }
 
         if (!pipelineUp) {
+            gst_clear_object(&_forwardValve);
+            gst_clear_object(&forwardQueue);
             gst_clear_object(&_recorderValve);
             gst_clear_object(&recorderQueue);
             gst_clear_object(&_decoderValve);
@@ -288,6 +354,7 @@ void GstVideoReceiver::start(uint32_t timeout)
             gst_clear_object(&_tee);
             gst_clear_object(&_source);
         }
+        _forwardValve = nullptr;
 
         emit onStartComplete(STATUS_FAIL);
     } else {
@@ -419,6 +486,7 @@ void GstVideoReceiver::stop()
             _pipeline = nullptr;
         }
 
+        _forwardValve = nullptr;
         _recorderValve = nullptr;
         _decoderValve = nullptr;
         _tee = nullptr;
@@ -508,8 +576,9 @@ void GstVideoReceiver::startDecoding(void *sink)
         return;
     }
 
+    // Stays closed while decoding is paused, resumeDecoding() opens it.
     g_object_set(_decoderValve,
-                 "drop", FALSE,
+                 "drop", _decodingPaused ? TRUE : FALSE,
                  nullptr);
 
     qCDebug(GstVideoReceiverLog) << "Decoding started" << _uri;
@@ -547,6 +616,49 @@ void GstVideoReceiver::stopDecoding()
     // FIXME: it is much better to emit onStopDecodingComplete() after decoding is really stopped
     // (which happens later due to async design) but as for now it is also not so bad...
     emit onStopDecodingComplete(ret ? STATUS_OK : STATUS_FAIL);
+}
+
+void GstVideoReceiver::pauseDecoding()
+{
+    if (_needDispatch()) {
+        _worker->dispatch([this]() { pauseDecoding(); });
+        return;
+    }
+
+    if (_decodingPaused.exchange(true)) {
+        return;
+    }
+
+    qCDebug(GstVideoReceiverLog) << "Decoding paused" << _uri;
+
+    if (_pipeline && _decoderValve) {
+        g_object_set(_decoderValve,
+                     "drop", TRUE,
+                     nullptr);
+    }
+}
+
+void GstVideoReceiver::resumeDecoding()
+{
+    if (_needDispatch()) {
+        _worker->dispatch([this]() { resumeDecoding(); });
+        return;
+    }
+
+    if (!_decodingPaused.exchange(false)) {
+        return;
+    }
+
+    qCDebug(GstVideoReceiverLog) << "Decoding resumed" << _uri;
+
+    // No frame reached the video sink while paused: give the decoder watchdog a fresh start.
+    _lastVideoFrameTime = 0;
+
+    if (_pipeline && _decoderValve && _decoder && !_removingDecoder) {
+        g_object_set(_decoderValve,
+                     "drop", FALSE,
+                     nullptr);
+    }
 }
 
 void GstVideoReceiver::startRecording(const QString &videoFile, FILE_FORMAT format)
@@ -737,7 +849,8 @@ void GstVideoReceiver::_watchdog()
             return;
         }
 
-        if (_decoding && !_removingDecoder) {
+        // A paused decoder gets no frames on purpose.
+        if (_decoding && !_removingDecoder && !_decodingPaused) {
             qint64 lastVideoFrameTime = _lastVideoFrameTime.load(std::memory_order_relaxed);
             if (lastVideoFrameTime == 0) {
                 lastVideoFrameTime = now;
@@ -986,6 +1099,157 @@ GstElement* GstVideoReceiver::_makeFileSink(const QString& videoFile, FILE_FORMA
     return fileSink;
 }
 
+bool GstVideoReceiver::_parseForwardHost(const QString &forwardHost, QString &host, int &port)
+{
+    const QString target = forwardHost.trimmed();
+    if (target.isEmpty()) {
+        return false;
+    }
+
+    const QUrl url(target.contains(QStringLiteral("://")) ? target : (QStringLiteral("udp://") + target));
+    const int targetPort = url.port(kDefaultForwardPort);
+    if (!url.isValid() || url.host().isEmpty() || (targetPort <= 0) || (targetPort > 65535)) {
+        return false;
+    }
+
+    host = url.host();
+    port = targetPort;
+    return true;
+}
+
+GstElement *GstVideoReceiver::_makeForwardSink(const QString &host, int port, const GstCaps *inputCaps)
+{
+    const char *payloaderFactory = forwardPayloaderFactory(inputCaps);
+    if (!payloaderFactory) {
+        qCWarning(GstVideoReceiverLog) << "Only H.264 and H.265 streams can be forwarded";
+        return nullptr;
+    }
+
+    GstElement *forwardSink = nullptr;
+    GstElement *payloader = nullptr;
+    GstElement *udpSink = nullptr;
+    GstElement *bin = nullptr;
+    GstPad *payloaderSinkPad = nullptr;
+    GstPad *ghostpad = nullptr;
+
+    do {
+        payloader = gst_element_factory_make(payloaderFactory, "forwardpay");
+        if (!payloader) {
+            qCCritical(GstVideoReceiverLog) << "gst_element_factory_make() failed for" << payloaderFactory;
+            break;
+        }
+        // The forward target has no out-of-band stream description: repeat the parameter sets with
+        // every IDR so that it can start decoding whenever it joins.
+        g_object_set(payloader, "config-interval", -1, nullptr);
+
+        udpSink = gst_element_factory_make("udpsink", kForwardSinkName);
+        if (!udpSink) {
+            qCCritical(GstVideoReceiverLog) << "gst_element_factory_make('udpsink') failed";
+            break;
+        }
+        // sync=FALSE relays every packet as soon as it arrives. async=FALSE keeps the running
+        // pipeline from waiting for this sink to preroll when the branch is added.
+        g_object_set(udpSink,
+                     "host", host.toUtf8().constData(),
+                     "port", port,
+                     "sync", FALSE,
+                     "async", FALSE,
+                     nullptr);
+
+        bin = gst_bin_new("forwardbin");
+        if (!bin) {
+            qCCritical(GstVideoReceiverLog) << "gst_bin_new('forwardbin') failed";
+            break;
+        }
+
+        if (!gst_bin_add(GST_BIN(bin), payloader)) {
+            qCCritical(GstVideoReceiverLog) << "gst_bin_add(payloader) failed";
+            break;
+        }
+        GstElement *binPayloader = payloader;
+        payloader = nullptr;  // bin now owns it
+
+        if (!gst_bin_add(GST_BIN(bin), udpSink)) {
+            qCCritical(GstVideoReceiverLog) << "gst_bin_add(udpsink) failed";
+            break;
+        }
+        GstElement *binUdpSink = udpSink;
+        udpSink = nullptr;  // bin now owns it
+
+        if (!gst_element_link(binPayloader, binUdpSink)) {
+            qCCritical(GstVideoReceiverLog) << "Failed to link payloader and udpsink";
+            break;
+        }
+
+        payloaderSinkPad = gst_element_get_static_pad(binPayloader, "sink");
+        if (!payloaderSinkPad) {
+            qCCritical(GstVideoReceiverLog) << "gst_element_get_static_pad(payloader) failed";
+            break;
+        }
+
+        ghostpad = gst_ghost_pad_new("sink", payloaderSinkPad);
+        if (!ghostpad) {
+            qCCritical(GstVideoReceiverLog) << "gst_ghost_pad_new() failed";
+            break;
+        }
+
+        if (!gst_element_add_pad(bin, ghostpad)) {
+            qCCritical(GstVideoReceiverLog) << "gst_element_add_pad(ghost) failed";
+            break;
+        }
+        ghostpad = nullptr;  // bin now owns it
+
+        forwardSink = bin;
+        bin = nullptr;
+    } while(0);
+
+    gst_clear_object(&ghostpad);
+    gst_clear_object(&payloaderSinkPad);
+    gst_clear_object(&udpSink);
+    gst_clear_object(&payloader);
+    gst_clear_object(&bin);
+    return forwardSink;
+}
+
+void GstVideoReceiver::_startForwarding(GstPad *sourcePad)
+{
+    if (!_forwardValve) {
+        return;
+    }
+
+    GstCaps *caps = gst_pad_get_current_caps(sourcePad);
+    if (!caps) {
+        caps = gst_pad_query_caps(sourcePad, nullptr);
+    }
+    GstElement *forwardSink = _makeForwardSink(_forwardAddress, _forwardPort, caps);
+    gst_clear_caps(&caps);
+    if (!forwardSink) {
+        qCWarning(GstVideoReceiverLog) << "Video forwarding disabled for" << _uri;
+        return;
+    }
+
+    // The pipeline owns the branch from here on and takes it down in stop().
+    if (!gst_bin_add(GST_BIN(_pipeline), forwardSink)) {
+        qCCritical(GstVideoReceiverLog) << "gst_bin_add(forward sink) failed" << _uri;
+        gst_object_unref(forwardSink);
+        return;
+    }
+
+    if (!gst_element_link(_forwardValve, forwardSink) || !gst_element_sync_state_with_parent(forwardSink)) {
+        qCCritical(GstVideoReceiverLog) << "Failed to start the forward branch" << _uri;
+        gst_element_unlink(_forwardValve, forwardSink);
+        (void) gst_element_set_state(forwardSink, GST_STATE_NULL);
+        (void) gst_bin_remove(GST_BIN(_pipeline), forwardSink);
+        return;
+    }
+
+    g_object_set(_forwardValve,
+                 "drop", FALSE,
+                 nullptr);
+
+    qCInfo(GstVideoReceiverLog).noquote() << "Forwarding" << _uri << "to" << QStringLiteral("%1:%2").arg(_forwardAddress).arg(_forwardPort);
+}
+
 void GstVideoReceiver::_onNewSourcePad(GstPad *pad)
 {
     // FIXME: check for caps - if this is not video stream (and preferably - one of these which we have to support) then simply skip it
@@ -1005,6 +1269,9 @@ void GstVideoReceiver::_onNewSourcePad(GstPad *pad)
         // Hold a ref so _shutdownDecodingBranch can remove the probe even after _decoder is gone.
         _eosProbePad = GST_PAD_CAST(gst_object_ref(pad));
     }
+
+    _startForwarding(pad);
+
     if (!_videoSink) {
         return;
     }
@@ -1019,8 +1286,9 @@ void GstVideoReceiver::_onNewSourcePad(GstPad *pad)
         return;
     }
 
+    // Stays closed while decoding is paused, resumeDecoding() opens it.
     g_object_set(_decoderValve,
-                 "drop", FALSE,
+                 "drop", _decodingPaused ? TRUE : FALSE,
                  nullptr);
 
     qCDebug(GstVideoReceiverLog) << "Decoding started" << _uri;
@@ -1479,9 +1747,15 @@ gboolean GstVideoReceiver::_onBusMessage(GstBus * /* bus */, GstMessage *msg, gp
         gchar *debug = nullptr;
         GError *error = nullptr;
         gst_message_parse_warning(msg, &error, &debug);
-        qCWarning(GstVideoReceiverLog) << "GStreamer warning:"
-                                       << (error ? error->message : "(no message)")
-                                       << "debug:" << (debug ? debug : "(none)");
+        // udpsink posts a warning for every packet it cannot send: report a forward target which
+        // cannot be reached once per start instead of at packet rate.
+        const GstObject *src = GST_MESSAGE_SRC(msg);
+        const bool fromForwardSink = src && (g_strcmp0(GST_OBJECT_NAME(src), kForwardSinkName) == 0);
+        if (!fromForwardSink || !pThis->_forwardSendErrorLogged.exchange(true)) {
+            qCWarning(GstVideoReceiverLog) << "GStreamer warning:"
+                                           << (error ? error->message : "(no message)")
+                                           << "debug:" << (debug ? debug : "(none)");
+        }
         g_clear_error(&error);
         g_clear_pointer(&debug, g_free);
         break;
