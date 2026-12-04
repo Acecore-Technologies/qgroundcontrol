@@ -12,6 +12,9 @@
 #include "PlanCreator.h"
 #include "QmlObjectListModel.h"
 #include "GeoFenceManager.h"
+#ifndef QGC_DISABLE_GEOZONE
+#include "GeoZonePlanData.h"
+#endif
 #include "RallyPointManager.h"
 #include "QGCLoggingCategory.h"
 
@@ -82,6 +85,9 @@ void PlanMasterController::start(void)
     connect(_multiVehicleMgr, &MultiVehicleManager::activeVehicleChanged, this, &PlanMasterController::_activeVehicleChanged);
 
     _updatePlanCreatorsList();
+#ifndef QGC_DISABLE_GEOZONE
+    GeoZonePlanData::follow(this);
+#endif
 }
 
 void PlanMasterController::startStaticActiveVehicle(Vehicle* vehicle, bool deleteWhenSendCompleted)
@@ -408,6 +414,9 @@ bool PlanMasterController::_loadPlanJson(const QByteArray& bytes, QString& error
         return false;
     }
 
+#ifndef QGC_DISABLE_GEOZONE
+    GeoZonePlanData::load(this, json);
+#endif
     //-- Allow plugins to post process the load
     QGCCorePlugin::instance()->postLoadFromJson(this, json);
     return true;
@@ -431,6 +440,9 @@ QJsonDocument PlanMasterController::saveToJson()
     planJson[kJsonMissionObjectKey] = missionJson;
     planJson[kJsonGeoFenceObjectKey] = fenceJson;
     planJson[kJsonRallyPointsObjectKey] = rallyJson;
+#ifndef QGC_DISABLE_GEOZONE
+    GeoZonePlanData::save(this, planJson);
+#endif
     QGCCorePlugin::instance()->postSaveToJson(this, planJson);
     return QJsonDocument(planJson);
 }
