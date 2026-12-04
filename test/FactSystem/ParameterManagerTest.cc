@@ -425,9 +425,12 @@ void ParameterManagerTest::_FTPnoFailure()
     Vehicle* vehicle = vehicleMgr->activeVehicle();
     QVERIFY(vehicle);
 
+    // A short initial connect sequence may have the parameters ready by the time the vehicle is the active one
     QSignalSpy spyParamsReady(vehicleMgr, &MultiVehicleManager::parameterReadyVehicleAvailableChanged);
-    QVERIFY_SIGNAL_WAIT(spyParamsReady, TestTimeout::longMs());
-    QCOMPARE(spyParamsReady.takeFirst().at(0).toBool(), true);
+    if (!vehicleMgr->parameterReadyVehicleAvailable()) {
+        QVERIFY_SIGNAL_WAIT(spyParamsReady, TestTimeout::longMs());
+        QCOMPARE(spyParamsReady.takeFirst().at(0).toBool(), true);
+    }
 
     // Verify FTP was used and PARAM_REQUEST_LIST was not
     QVERIFY2(_mockLink->receivedMavlinkMessageCount(MAVLINK_MSG_ID_FILE_TRANSFER_PROTOCOL) > 0, "FTP messages should have been sent");
@@ -466,9 +469,12 @@ void ParameterManagerTest::_FTPChangeParam()
     Vehicle* vehicle = vehicleMgr->activeVehicle();
     QVERIFY(vehicle);
 
+    // A short initial connect sequence may have the parameters ready by the time the vehicle is the active one
     QSignalSpy spyParamsReady(vehicleMgr, &MultiVehicleManager::parameterReadyVehicleAvailableChanged);
-    QVERIFY_SIGNAL_WAIT(spyParamsReady, TestTimeout::longMs());
-    QCOMPARE(spyParamsReady.takeFirst().at(0).toBool(), true);
+    if (!vehicleMgr->parameterReadyVehicleAvailable()) {
+        QVERIFY_SIGNAL_WAIT(spyParamsReady, TestTimeout::longMs());
+        QCOMPARE(spyParamsReady.takeFirst().at(0).toBool(), true);
+    }
 
     ParameterManager* paramManager = vehicle->parameterManager();
     QVERIFY(paramManager);

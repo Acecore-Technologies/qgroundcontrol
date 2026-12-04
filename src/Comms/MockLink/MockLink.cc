@@ -226,6 +226,11 @@ MockLink::MockLink(SharedLinkConfigurationPtr &config, QObject *parent)
         _adsbVehicles.append(vehicle);
     }
 
+    // ArduPilot vehicles start in their mode 0: Stabilize for copters and subs, Manual for planes and rovers
+    if (_firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA) {
+        _mavCustomMode = 0;
+    }
+
     (void) QObject::connect(this, &MockLink::writeBytesQueuedSignal, this, &MockLink::_writeBytesQueued, Qt::QueuedConnection);
 
     _loadParams();
@@ -3120,7 +3125,10 @@ void MockLink::_handleRequestMessage(const mavlink_command_long_t &request, bool
         _handleRequestMessageDebug(request, accepted, noAck);
         break;
     case MAVLINK_MSG_ID_AVAILABLE_MODES:
-        _handleRequestMessageAvailableModes(request, accepted);
+        // The modes are PX4's, other autopilots keep the modes of their firmware plugin
+        if (_firmwareType == MAV_AUTOPILOT_PX4) {
+            _handleRequestMessageAvailableModes(request, accepted);
+        }
         break;
     }
 }
@@ -3307,6 +3315,10 @@ void MockLink::_availableModesWorker()
 
 void MockLink::_sendAvailableModesMonitor()
 {
+    if (_firmwareType != MAV_AUTOPILOT_PX4) {
+        return;
+    }
+
     mavlink_message_t msg{};
 
     (void) mavlink_msg_available_modes_monitor_pack_chan(

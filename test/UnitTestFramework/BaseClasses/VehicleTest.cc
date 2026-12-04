@@ -167,7 +167,9 @@ void VehicleTest::_connectMockLink(MAV_AUTOPILOT autopilot, MockConfiguration::F
     if (autopilot != MAV_AUTOPILOT_INVALID) {
         QSignalSpy spyConnect(_vehicle, &Vehicle::initialConnectComplete);
         QVERIFY2(spyConnect.isValid(), "Failed to create spy for initialConnectComplete");
-        QVERIFY2(UnitTest::waitForSignal(spyConnect, TestTimeout::longMs(), QStringLiteral("initialConnectComplete")),
+        // A short initial connect sequence may be complete by the time the vehicle is the active one
+        QVERIFY2(_vehicle->isInitialConnectComplete() ||
+                 UnitTest::waitForSignal(spyConnect, TestTimeout::longMs(), QStringLiteral("initialConnectComplete")),
                  "Timeout waiting for initial connect");
     }
 }
