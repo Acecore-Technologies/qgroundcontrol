@@ -6,6 +6,7 @@ import QtPositioning
 import QGroundControl
 import QGroundControl.Controls
 import QGroundControl.FactControls
+import QGroundControl.GeoZone
 
 Rectangle {
     id:     geoFenceEditorRect
@@ -129,6 +130,13 @@ Rectangle {
                         var bottomRightCoord = flightMap.toCoordinate(Qt.point(rect.x + rect.width, rect.y + rect.height), false /* clipToViewPort */)
                         myGeoFenceController.addInclusionCircle(topLeftCoord, bottomRightCoord)
                     }
+                }
+
+                GeoZoneFenceGroup {
+                    anchors.left:       parent.left
+                    anchors.right:      parent.right
+                    geoFenceController: myGeoFenceController
+                    flightMap:          geoFenceEditorRect.flightMap
                 }
 
                 SectionHeader {
