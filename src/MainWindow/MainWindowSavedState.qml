@@ -34,7 +34,7 @@ Item {
             window.width = ScreenTools.screenWidth
             window.height = ScreenTools.screenHeight
         } else if (ScreenTools.isMobile) {
-            window.showFullScreen();
+            // The window is deliberately not made full screen on the remote controller
         } else if (QGroundControl.corePlugin.options.enableSaveMainWindowPosition) {
             window.minimumWidth = Math.min(ScreenTools.defaultFontPixelWidth * 100, Screen.width)
             window.minimumHeight = Math.min(ScreenTools.defaultFontPixelWidth * 50, Screen.height)
