@@ -40,11 +40,19 @@ Depending on the firmware, the GeoFence section may also show fence parameters (
 
 ## Edit/Delete a GeoFence
 
-You can select a GeoFence region to edit by selecting its _Edit_ radio button in the GeoFence section.
+You can select a GeoFence region to edit by selecting its _Edit_ radio button in the GeoFence section, or by clicking it on the map (clicking where fences overlap selects them in turn).
 You can then edit the region on the map as described in the previous section.
 
 Regions can be deleted by pressing the associated **Del** button.
 
+Fences added from geozones are also listed by the name of their zone under **Geozone Fences**, with their place in the lists of polygon and circular fences: click a name to select the fence, which also moves the map to it, and press **Delete Geozone Fences** to delete all of them.
+The section also shows the number of fence points (polygon vertices, one point per circle and the breach return point) and, with a connected vehicle, how many it can store, marked as estimated when the vehicle may store fewer (see [the fence storage of PX4 and ArduPilot](../geozones/geozones.md#add-geozones-to-the-geofence)).
+
 ## Upload a GeoFence
 
 The GeoFence is uploaded along with the rest of the plan using the **Upload** button in the [Plan Toolbar](plan_view.md#file).
+
+## Add Geozones to the GeoFence
+
+If geozones are loaded (see [Geozones](../geozones/geozones.md)), **From Geozones...** below **Polygon Fence** and **Circular Fence** converts the zones you select into exclusion fences which fit into the vehicle's fence storage, and can upload the fence and check that the vehicle stores it as planned.
+The dialog, the fence storage of each autopilot and what isn't transferred, like the altitude limits of the zones, are described in [Add Geozones to the GeoFence](../geozones/geozones.md#add-geozones-to-the-geofence).

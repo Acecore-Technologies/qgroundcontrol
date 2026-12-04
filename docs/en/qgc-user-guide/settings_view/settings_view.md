@@ -22,6 +22,9 @@ Use the **search bar** at the top of the settings sidebar to find any setting by
 **[Plan View](plan_view.md)**
 <br>Configure Plan View defaults: mission altitude, VTOL transition distance, and landing pattern options.
 
+**[Geozones](../geozones/geozones.md#settings-reference)**
+<br>The geozone sources, your authorisations, the display and flight alerts of the zones and how often their data is updated.
+
 **[ADSB Server](adsb_server.md)**
 <br>Configure the ADS-B traffic tracking server connection for nearby aircraft display.
 
