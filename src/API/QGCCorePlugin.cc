@@ -36,6 +36,9 @@
 #include CUSTOMHEADER
 #endif
 
+#include <iterator>
+#include <span>
+
 #include <QtCore/QApplicationStatic>
 #include <QtCore/QFile>
 #include <QtQml/QQmlApplicationEngine>
@@ -223,77 +226,58 @@ void QGCCorePlugin::factValueGridCreateDefaultSettings(FactValueGrid* factValueG
             value->setShowUnits(true);
         }
     } else {
-        const bool includeFWValues = ((factValueGrid->vehicleClass() == QGCMAVLink::VehicleClassFixedWing) || (factValueGrid->vehicleClass() == QGCMAVLink::VehicleClassVTOL) || (factValueGrid->vehicleClass() == QGCMAVLink::VehicleClassAirship));
+        // Flight values in the first rows, engine (EFI) values below them in the first column and generator values
+        // in the second
+        struct DefaultValue
+        {
+            const char *factGroupName;
+            const char *factName;
+            const char *icon;
+            bool showUnits;
+        };
+        static constexpr DefaultValue firstColumn[] = {
+            {"Vehicle", "AltitudeRelative", "arrow-thick-up.svg", true},
+            {"Vehicle", "ClimbRate", "arrow-simple-up.svg", true},
+            {"Vehicle", "FlightTime", "timer.svg", false},
+            {"Efi", "cylinderTemp", nullptr, true},
+            {"Efi", "engineLoad", nullptr, false},
+            {"Efi", "fuelConsumed", nullptr, true},
+            {"Efi", "fuelFlow", nullptr, true},
+            {"Efi", "rpm", nullptr, false},
+        };
+        static constexpr DefaultValue secondColumn[] = {
+            {"Vehicle", "DistanceToHome", "bookmark copy 3.svg", true},
+            {"Vehicle", "GroundSpeed", "arrow-simple-right.svg", true},
+            {"Vehicle", "FlightDistance", "travel-walk.svg", true},
+            {"Generator", "batteryCurrent", nullptr, true},
+            {"Generator", "busVoltage", nullptr, true},
+            {"Generator", "loadCurrent", nullptr, true},
+            {"Generator", "powerGenerated", nullptr, true},
+        };
 
         factValueGrid->setFontSize(defaultFontSize);
 
         (void) factValueGrid->appendColumn();
         (void) factValueGrid->appendColumn();
-        (void) factValueGrid->appendColumn();
-        if (includeFWValues) {
-            (void) factValueGrid->appendColumn();
-        }
-        factValueGrid->appendRow();
-
-        int rowIndex = 0;
-        QmlObjectListModel *column = factValueGrid->columns()->value<QmlObjectListModel*>(0);
-
-        InstrumentValueData *value = column->value<InstrumentValueData*>(rowIndex++);
-        value->setFact(QStringLiteral("Vehicle"), QStringLiteral("AltitudeRelative"));
-        value->setIcon(QStringLiteral("arrow-thick-up.svg"));
-        value->setText(value->fact()->shortDescription());
-        value->setShowUnits(true);
-
-        value = column->value<InstrumentValueData*>(rowIndex++);
-        value->setFact(QStringLiteral("Vehicle"), QStringLiteral("DistanceToHome"));
-        value->setIcon(QStringLiteral("bookmark copy 3.svg"));
-        value->setText(value->fact()->shortDescription());
-        value->setShowUnits(true);
-
-        rowIndex = 0;
-        column = factValueGrid->columns()->value<QmlObjectListModel*>(1);
-
-        value = column->value<InstrumentValueData*>(rowIndex++);
-        value->setFact(QStringLiteral("Vehicle"), QStringLiteral("ClimbRate"));
-        value->setIcon(QStringLiteral("arrow-simple-up.svg"));
-        value->setText(value->fact()->shortDescription());
-        value->setShowUnits(true);
-
-        value = column->value<InstrumentValueData*>(rowIndex++);
-        value->setFact(QStringLiteral("Vehicle"), QStringLiteral("GroundSpeed"));
-        value->setIcon(QStringLiteral("arrow-simple-right.svg"));
-        value->setText(value->fact()->shortDescription());
-        value->setShowUnits(true);
-
-        if (includeFWValues) {
-            rowIndex = 0;
-            column = factValueGrid->columns()->value<QmlObjectListModel*>(2);
-
-            value = column->value<InstrumentValueData*>(rowIndex++);
-            value->setFact(QStringLiteral("Vehicle"), QStringLiteral("AirSpeed"));
-            value->setText(QStringLiteral("AirSpd"));
-            value->setShowUnits(true);
-
-            value = column->value<InstrumentValueData*>(rowIndex++);
-            value->setFact(QStringLiteral("Vehicle"), QStringLiteral("ThrottlePct"));
-            value->setText(QStringLiteral("Thr"));
-            value->setShowUnits(true);
+        for (size_t row = 1; row < std::size(firstColumn); row++) {
+            factValueGrid->appendRow();
         }
 
-        rowIndex = 0;
-        column = factValueGrid->columns()->value<QmlObjectListModel*>(includeFWValues ? 3 : 2);
-
-        value = column->value<InstrumentValueData*>(rowIndex++);
-        value->setFact(QStringLiteral("Vehicle"), QStringLiteral("FlightTime"));
-        value->setIcon(QStringLiteral("timer.svg"));
-        value->setText(value->fact()->shortDescription());
-        value->setShowUnits(false);
-
-        value = column->value<InstrumentValueData*>(rowIndex++);
-        value->setFact(QStringLiteral("Vehicle"), QStringLiteral("FlightDistance"));
-        value->setIcon(QStringLiteral("travel-walk.svg"));
-        value->setText(value->fact()->shortDescription());
-        value->setShowUnits(true);
+        const auto setColumnValues = [factValueGrid](int columnIndex, std::span<const DefaultValue> defaultValues) {
+            QmlObjectListModel *const column = factValueGrid->columns()->value<QmlObjectListModel*>(columnIndex);
+            int rowIndex = 0;
+            for (const DefaultValue &defaultValue : defaultValues) {
+                InstrumentValueData *const value = column->value<InstrumentValueData*>(rowIndex++);
+                value->setFact(QString::fromLatin1(defaultValue.factGroupName), QString::fromLatin1(defaultValue.factName));
+                if (defaultValue.icon) {
+                    value->setIcon(QString::fromLatin1(defaultValue.icon));
+                }
+                value->setText(value->fact()->shortDescription());
+                value->setShowUnits(defaultValue.showUnits);
+            }
+        };
+        setColumnValues(0, firstColumn);
+        setColumnValues(1, secondColumn);
     }
 }
 

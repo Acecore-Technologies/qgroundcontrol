@@ -9,7 +9,7 @@
     "groups": [
         {
             "heading": "General",
-            "keywords": ["checklist", "preflight", "multi vehicle", "center map", "log replay", "camera control", "home position", "link data", "taisync", "mission popup"],
+            "keywords": ["checklist", "preflight", "multi vehicle", "center map", "log replay", "camera control", "home position", "link data", "taisync", "battery voltage", "mission popup"],
             "controls": [
                 {
                     "setting": "appSettings.useChecklist",
@@ -40,6 +40,12 @@
                 },
                 {
                     "setting": "appSettings.taisyncFlyDataSave"
+                },
+                {
+                    "setting": "flyViewSettings.batteryMaxVoltage"
+                },
+                {
+                    "setting": "flyViewSettings.batteryMinVoltage"
                 },
                 {
                     "setting": "flyViewSettings.enableAutomaticMissionPopups"

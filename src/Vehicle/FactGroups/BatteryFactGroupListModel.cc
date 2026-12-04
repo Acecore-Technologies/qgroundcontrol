@@ -1,5 +1,7 @@
 #include "BatteryFactGroupListModel.h"
+#include "FlyViewSettings.h"
 #include "MAVLinkLib.h"
+#include "SettingsManager.h"
 
 BatteryFactGroupListModel::BatteryFactGroupListModel(QObject* parent)
     : FactGroupListModel("battery", parent)
@@ -137,7 +139,17 @@ void BatteryFactGroup::_handleBatteryStatus(Vehicle * /*vehicle*/, const mavlink
     voltage()->setRawValue(totalVoltage);
     current()->setRawValue((batteryStatus.current_battery == -1) ? qQNaN() : (static_cast<double>(batteryStatus.current_battery) / 100.0));
     mahConsumed()->setRawValue((batteryStatus.current_consumed == -1) ? qQNaN() : batteryStatus.current_consumed);
-    percentRemaining()->setRawValue((batteryStatus.battery_remaining == -1) ? qQNaN() : batteryStatus.battery_remaining);
+    double percent = (batteryStatus.battery_remaining == -1) ? qQNaN() : batteryStatus.battery_remaining;
+    if (qIsNaN(percent) && !qIsNaN(totalVoltage)) {
+        // The vehicle does not report the remaining charge: derive it from the voltage if the user has set both limits
+        FlyViewSettings *const flyViewSettings = SettingsManager::instance()->flyViewSettings();
+        const double maxVoltage = flyViewSettings->batteryMaxVoltage()->rawValue().toDouble();
+        const double minVoltage = flyViewSettings->batteryMinVoltage()->rawValue().toDouble();
+        if ((minVoltage > 0.0) && (maxVoltage > minVoltage)) {
+            percent = qBound(0.0, ((totalVoltage - minVoltage) / (maxVoltage - minVoltage)) * 100.0, 100.0);
+        }
+    }
+    percentRemaining()->setRawValue(percent);
     timeRemaining()->setRawValue((batteryStatus.time_remaining == 0) ? qQNaN() : batteryStatus.time_remaining);
     chargeState()->setRawValue(batteryStatus.charge_state);
     instantPower()->setRawValue(totalVoltage * current()->rawValue().toDouble());
