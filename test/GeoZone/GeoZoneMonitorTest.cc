@@ -3042,6 +3042,43 @@ void GeoZoneMonitorTest::_testGroundAlerts()
     landed->setArmed(true);
     QCOMPARE(alertSpy.count(), count + 2);
     QCOMPARE(alertSpy.last()[0].toString(), landedArming);
+
+    // Zones overlap: the vehicle on the ground isn't ready until the pilot confirmed the permission for each of them
+    GeoZoneManager overlapManager(dir.filePath(QStringLiteral("overlap")));
+    QVERIFY2(overlapManager.repository()->loadFile(_writeFeatures(dir, QStringLiteral("overlap.json"), QJsonArray{
+        _circleFeature(QStringLiteral("A1"), QStringLiteral("REQ_AUTHORISATION"), center, 300),
+        _circleFeature(QStringLiteral("A2"), QStringLiteral("REQ_AUTHORISATION"), center, 500),
+    }), errorString), qPrintable(errorString));
+    GeoZoneMonitor overlapMonitor(&overlapManager);
+    overlapMonitor.setClock([&now]() { return now; });
+    overlapMonitor.setAudioSink(sink);
+    QSignalSpy overlapSpy(&overlapMonitor, &GeoZoneMonitor::alertEvent);
+    overlapMonitor.evaluate({ center.atDistanceAndAzimuth(10000, 0), 400, 400 }, vehicleId);
+    GeoZoneVehicleMonitor *const grounded = overlapMonitor.positionMonitor(vehicleId);
+    QVERIFY(grounded);
+    grounded->setArmed(false);
+    overlapMonitor.setActiveVehicleId(vehicleId);
+    overlapMonitor.evaluate(inside, vehicleId);
+    QList<GeoZoneMonitor::AlertEvent> groundEvents;
+    for (const QList<QVariant> &arguments : overlapSpy) {
+        const GeoZoneMonitor::AlertEvent groundEvent = arguments.first().value<GeoZoneMonitor::AlertEvent>();
+        if (groundEvent.kind == GeoZoneMonitor::AlertEvent::OnGround) {
+            groundEvents.append(groundEvent);
+        }
+    }
+    QCOMPARE(groundEvents.count(), 2);
+    // The zone of the warning first, which leaves the other one
+    const bool firstWarned = grounded->groundWarning().contains(groundEvents[0].zoneIdentifier);
+    const GeoZoneMonitor::AlertEvent &warned = groundEvents[firstWarned ? 0 : 1];
+    const GeoZoneMonitor::AlertEvent &other = groundEvents[firstWarned ? 1 : 0];
+    QVERIFY(grounded->notReadyWarning().contains(warned.zoneIdentifier));
+    overlapMonitor.approveAlert(warned.id);
+    QVERIFY(grounded->notReadyWarning().contains(other.zoneIdentifier));
+    QCOMPARE(grounded->groundLevel(), static_cast<int>(GeoZoneAlertLevel::Caution));
+    overlapMonitor.approveAlert(other.id);
+    QVERIFY(grounded->notReadyWarning().isEmpty());
+    QVERIFY(grounded->groundWarning().endsWith(QStringLiteral("permit acknowledged")));
+    QCOMPARE(grounded->groundLevel(), static_cast<int>(GeoZoneAlertLevel::Advisory));
 }
 
 

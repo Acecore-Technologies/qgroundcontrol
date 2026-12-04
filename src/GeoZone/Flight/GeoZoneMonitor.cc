@@ -703,12 +703,23 @@ void GeoZoneMonitor::_updateGroundStatus(GeoZoneVehicleMonitor *monitor)
     QString warning;
     GeoZoneAlertLevel::Level level = GeoZoneAlertLevel::Advisory;
     if (monitor->onGround() && !monitor->positionUnavailable()) {
-        // The most restrictive zone first
+        // The most restrictive zone first. Zones overlap: the vehicle isn't ready while one of them is left without
+        // the pilot's permission, so that one decides, and the most restrictive one once all have it.
+        const GeoZone *statusZone = nullptr;
         for (const GeoZoneAlertTracker::Nearby &nearby : monitor->nearby()) {
             const GeoZone *const zone = nearby.zone;
             if (!nearby.inside || !GeoZonePolicy::isRestricted(zone->restriction())) {
                 continue;
             }
+            if (!statusZone) {
+                statusZone = zone;
+            }
+            if (!_arbiter.zoneApproved(monitor->key(), zone->key()) && !_permits->covers(zone, monitor->vehicleId())) {
+                statusZone = zone;
+                break;
+            }
+        }
+        if (const GeoZone *const zone = statusZone) {
             const bool approved = _arbiter.zoneApproved(monitor->key(), zone->key());
             AlertEvent event;
             event.kind = AlertEvent::OnGround;
@@ -718,7 +729,6 @@ void GeoZoneMonitor::_updateGroundStatus(GeoZoneVehicleMonitor *monitor)
             warning = approved ? tr("On the ground inside geozone %1 (%2), permission confirmed").arg(zone->displayName(), GeoZoneText::restriction(zone->restriction())) :
                                  alertMessage(event, zone->displayName(), GeoZoneText::restriction(zone->restriction()));
             level = groundLevel(zone->restriction(), approved || permitted);
-            break;
         }
     }
     monitor->setGroundStatus(warning, level);
