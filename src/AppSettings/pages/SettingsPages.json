@@ -28,6 +28,12 @@
             "pageDefinition": "PlanView.SettingsUI.json"
         },
         {
+            "name": "Geozones",
+            "icon": "qrc:/qml/QGroundControl/GeoZone/GeoZone.svg",
+            "url": "qrc:/qml/QGroundControl/GeoZone/Settings/GeoZoneSettingsPage.qml",
+            "visible": "GeoZoneManager.settings.userVisible"
+        },
+        {
             "divider": true
         },
         {
