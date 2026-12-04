@@ -136,7 +136,6 @@ private:
     void _handleParamExtAck(const mavlink_message_t& message);
     void _handleParamExtValue(const mavlink_message_t& message);
     void _handleCameraCaptureStatus(const mavlink_message_t& message);
-    void _handleVideoStreamInformation(const mavlink_message_t& message);
     void _handleVideoStreamStatus(const mavlink_message_t& message);
     void _handleBatteryStatus(const mavlink_message_t& message);
     void _handleTrackingImageStatus(const mavlink_message_t& message);

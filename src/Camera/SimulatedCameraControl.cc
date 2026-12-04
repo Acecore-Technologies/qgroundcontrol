@@ -143,7 +143,8 @@ bool SimulatedCameraControl::takePhoto()
 
     switch (photoCaptureMode()) {
     case PHOTO_CAPTURE_SINGLE:
-        _vehicle->triggerSimpleCamera();
+        // Grab the photo from the local video stream instead of sending MAV_CMD_DO_DIGICAM_CONTROL.
+        VideoManager::instance()->grabImage();
         _photoCaptureStatusValue = PHOTO_CAPTURE_IN_PROGRESS;
         emit photoCaptureStatusChanged();
         QTimer::singleShot(500, this, [this]() { _photoCaptureStatusValue = PHOTO_CAPTURE_IDLE; emit photoCaptureStatusChanged(); });

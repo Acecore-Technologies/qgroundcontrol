@@ -189,9 +189,8 @@ void QGCCameraManager::_mavlinkMessageReceived(const mavlink_message_t &message)
         case MAVLINK_MSG_ID_PARAM_EXT_VALUE:
             _handleParamExtValue(message);
             break;
-        case MAVLINK_MSG_ID_VIDEO_STREAM_INFORMATION:
-            _handleVideoStreamInformation(message);
-            break;
+        // VIDEO_STREAM_INFORMATION is deliberately not handled: the video stream is configured
+        // from the Video settings only, never from what the vehicle announces.
         case MAVLINK_MSG_ID_VIDEO_STREAM_STATUS:
             _handleVideoStreamStatus(message);
             break;
@@ -471,17 +470,6 @@ void QGCCameraManager::_handleParamExtValue(const mavlink_message_t &message)
         mavlink_param_ext_value_t value{};
         mavlink_msg_param_ext_value_decode(&message, &value);
         pCamera->handleParamExtValue(value);
-    }
-}
-
-void QGCCameraManager::_handleVideoStreamInformation(const mavlink_message_t &message)
-{
-    MavlinkCameraControlInterface *pCamera = _findCamera(message.compid);
-    if (pCamera) {
-        mavlink_video_stream_information_t streamInfo{};
-        mavlink_msg_video_stream_information_decode(&message, &streamInfo);
-        pCamera->handleVideoStreamInformation(streamInfo);
-        emit streamChanged();
     }
 }
 
