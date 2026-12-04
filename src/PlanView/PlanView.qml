@@ -12,6 +12,7 @@ import QGroundControl.Controls
 import QGroundControl.FactControls
 import QGroundControl.FlyView
 import QGroundControl.Geo
+import QGroundControl.GeoZone
 import QGroundControl.Toolbar
 
 Item {
@@ -110,6 +111,10 @@ Item {
             if (!checkReadyForSaveUpload(false /* save */)) {
                 return
             }
+            geoZoneOverlay.confirmUpload(_uploadAfterGeoZoneCheck)
+        }
+
+        function _uploadAfterGeoZoneCheck() {
             switch (_missionController.sendToVehiclePreCheck()) {
                 case MissionController.SendToVehiclePreCheckStateOk: sendToVehicle()
                     break
@@ -293,6 +298,7 @@ Item {
                 coordinate.longitude = coordinate.longitude.toFixed(_decimalPlaces)
                 coordinate.altitude = coordinate.altitude.toFixed(_decimalPlaces)
 
+                // Clicks which don't add or select an item show the geozones at the location
                 switch (_editingLayer) {
                 case _layerMission:
                     if (_planMasterController.showCreateFromTemplate) {
@@ -310,11 +316,20 @@ Item {
                         }
                     } else if (_addWaypointOnClick) {
                         insertSimpleItemAfterCurrent(coordinate)
+                    } else {
+                        geoZoneOverlay.showZonesAt(coordinate)
+                    }
+                    break
+                case _layerFence:
+                    if (!geoZoneOverlay.selectFenceAt(coordinate)) {
+                        geoZoneOverlay.showZonesAt(coordinate)
                     }
                     break
                 case _layerRally:
                     if (_rallyPointController.supported) {
                         _rallyPointController.addPoint(coordinate)
+                    } else {
+                        geoZoneOverlay.showZonesAt(coordinate)
                     }
                     break
                 }
@@ -420,6 +435,15 @@ Item {
 
         }
 
+        GeoZonePlanViewOverlay {
+            id:                     geoZoneOverlay
+            anchors.fill:           parent
+            map:                    editorMap
+            planMasterController:   _planMasterController
+            leftLimit:              toolStrip.x + toolStrip.width + _toolsMargin
+            rightLimit:             rightPanel.x - _toolsMargin
+        }
+
         //-----------------------------------------------------------
         // Left tool strip
         ToolStrip {
@@ -520,7 +544,8 @@ Item {
                         iconSource: "/res/chevron-double-right.svg"
                         visible: missionStatus.hidden && QGroundControl.corePlugin.options.showMissionStatus
                         onTriggered: missionStatus.showMissionStatus()
-                    }
+                    },
+                    GeoZoneToolStripAction { overlay: geoZoneOverlay }
                 ]
             }
 
