@@ -20,13 +20,9 @@ ApplicationWindow {
     // The special casing for android prevents white bars from showing up on the edges of the screen with newer android versions
     flags:      Qt.Window | (ScreenTools.isAndroid ? Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint : 0)
 
-    // Qt 6.9+ auto-sets ApplicationWindow padding to the display safe-area insets on mobile,
-    // which insets our full-bleed content and leaves a blank strip along the screen edge.
-    // QGC draws edge-to-edge and manages its own insets, so zero the padding.
-    topPadding:    0
-    bottomPadding: 0
-    leftPadding:   0
-    rightPadding:  0
+    // The window isn't full screen on mobile devices, see MainWindowSavedState, so the status and navigation bars of
+    // the system show, over the edges of the window since Android 15. The padding of the window, which Qt sets to the
+    // safe area of the display, keeps the toolbar and the views clear of them.
 
     Component.onCompleted: {
         // Start the sequence of first run prompt(s)
