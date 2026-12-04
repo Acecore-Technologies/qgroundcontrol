@@ -171,6 +171,10 @@ Item {
         z:                  QGroundControl.zOrderTopMost
     }
 
+    TaisyncLinkDataPanel {
+        anchors.fill: parent
+    }
+
     MapScale {
         id:                 mapScale
         anchors.left:       toolStrip.right

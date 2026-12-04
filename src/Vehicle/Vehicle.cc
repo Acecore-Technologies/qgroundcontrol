@@ -1382,9 +1382,8 @@ void Vehicle::_handleRCChannels(mavlink_message_t& message)
         clampedValues[channelIndex] = std::clamp(channelValues[channelIndex], 1000, 2000);
     }
 
-    // rcRSSI is now a Fact on VehicleFactGroup (this); VehicleFactGroup owns the low-pass
-    // filter and sentinel handling for the 0-100 / 255-unknown semantics.
-    updateRCRSSI(channels.rssi);
+    // The RC RSSI is not taken from RC_CHANNELS: it comes from the radio of the remote controller (TaisyncInfo),
+    // through updateRCRSSI().
     emit rcChannelsRawChanged(channelValues);
     emit rcChannelsClampedChanged(clampedValues);
 }

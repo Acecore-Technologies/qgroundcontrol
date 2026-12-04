@@ -75,7 +75,7 @@ public:
     void handleMessage(Vehicle *vehicle, const mavlink_message_t &message) override;
 
     /// Write a raw RSSI sample (0-100, or 255 for invalid) through the low-pass filter
-    /// into the rcRSSI Fact. Called by Vehicle when an RC_CHANNELS message arrives.
+    /// into the rcRSSI Fact. Called by TaisyncInfo with the RSSI of the remote controller's radio.
     void updateRCRSSI(uint8_t rssi);
 
 protected:

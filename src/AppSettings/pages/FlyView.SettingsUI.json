@@ -9,7 +9,7 @@
     "groups": [
         {
             "heading": "General",
-            "keywords": ["checklist", "preflight", "multi vehicle", "center map", "log replay", "camera control", "home position", "mission popup"],
+            "keywords": ["checklist", "preflight", "multi vehicle", "center map", "log replay", "camera control", "home position", "link data", "taisync", "mission popup"],
             "controls": [
                 {
                     "setting": "appSettings.useChecklist",
@@ -34,6 +34,12 @@
                 },
                 {
                     "setting": "flyViewSettings.updateHomePosition"
+                },
+                {
+                    "setting": "appSettings.taisyncFlyViewShow"
+                },
+                {
+                    "setting": "appSettings.taisyncFlyDataSave"
                 },
                 {
                     "setting": "flyViewSettings.enableAutomaticMissionPopups"

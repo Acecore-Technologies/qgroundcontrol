@@ -34,6 +34,8 @@ target_sources(${CMAKE_PROJECT_NAME}
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewCameraCaptureUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewCameraZoomUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewCameraZoomUITest.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewLinkDataUITest.cc
+        ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewLinkDataUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewProximityRadarUITest.cc
         ${CMAKE_CURRENT_SOURCE_DIR}/FlyViewProximityRadarUITest.h
         ${CMAKE_CURRENT_SOURCE_DIR}/NTRIPSettingsUITest.cc
@@ -66,6 +68,7 @@ add_qgc_test(PX4AirframeSetupUITest LABELS Integration NoSanitizer StockUI TIMEO
 add_qgc_test(AppCloseWarningUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(FlyViewCameraCaptureUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(FlyViewCameraZoomUITest LABELS Integration NoSanitizer TIMEOUT 120)
+add_qgc_test(FlyViewLinkDataUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(FlyViewProximityRadarUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(NTRIPSettingsUITest LABELS Integration NoSanitizer TIMEOUT 120)
 add_qgc_test(OnboardLogUITest LABELS Integration NoSanitizer TIMEOUT 180)

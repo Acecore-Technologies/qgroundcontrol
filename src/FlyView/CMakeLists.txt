@@ -65,6 +65,7 @@ qt_add_qml_module(FlyViewModule
         ProximityRadarVideoView.qml
         RoverChecklist.qml
         SubChecklist.qml
+        TaisyncLinkDataPanel.qml
         TelemetryValuesBar.qml
         TerrainProgress.qml
         VehicleWarnings.qml
@@ -78,9 +79,11 @@ qt_add_resources(FlyViewModule flyview_resources
     BASE "${CMAKE_SOURCE_DIR}/resources"
     FILES
         "${CMAKE_SOURCE_DIR}/resources/Gripper.svg"
+        "${CMAKE_SOURCE_DIR}/resources/hide.png"
         "${CMAKE_SOURCE_DIR}/resources/land.svg"
         "${CMAKE_SOURCE_DIR}/resources/NoVideoBackground.jpg"
         "${CMAKE_SOURCE_DIR}/resources/pause-mission.svg"
+        "${CMAKE_SOURCE_DIR}/resources/view.png"
 )
 
 qt_add_resources(FlyViewModule flyview_qmlimages
