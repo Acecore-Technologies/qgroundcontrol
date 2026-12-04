@@ -9,6 +9,7 @@ import QGroundControl.Controls
 import QGroundControl.FactControls
 import QGroundControl.FlyView
 import QGroundControl.FlightMap
+import QGroundControl.GeoZone
 import QGroundControl.PlanView
 import QGroundControl.Toolbar
 
@@ -598,6 +599,13 @@ ApplicationWindow {
             anchors.fill: parent
             onClicked: criticalVehicleMessagePopup.acknowledge()
         }
+    }
+
+    //-------------------------------------------------------------------------
+    //-- Geozone Alert Popup
+
+    GeoZoneAlertPopup {
+        stackBelow: criticalVehicleMessagePopup
     }
 
     //-------------------------------------------------------------------------
