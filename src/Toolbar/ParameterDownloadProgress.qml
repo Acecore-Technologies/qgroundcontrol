@@ -10,6 +10,8 @@ Item {
     id: control
 
     property var    _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
+    // An observer never completes the download, the vehicle only answers the pilot
+    property bool   _isPilot:       QGroundControl.settingsManager.appSettings.isPilot
 
     // Small parameter download progress bar
     Rectangle {
@@ -17,7 +19,7 @@ Item {
         height:         control.height * 0.05
         width:          _activeVehicle ? _activeVehicle.loadProgress * parent.width : 0
         color:          QGroundControl.globalPalette.colorGreen
-        visible:        !largeProgressBar.visible
+        visible:        !largeProgressBar.visible && _isPilot
     }
 
     // Large parameter download progress bar
@@ -32,7 +34,7 @@ Item {
 
         property bool _initialDownloadComplete: _activeVehicle ? _activeVehicle.initialConnectComplete : true
         property bool _userHide:                false
-        property bool _showLargeProgress:       !_initialDownloadComplete && !_userHide && QGroundControl.globalPalette.globalTheme === QGCPalette.Light
+        property bool _showLargeProgress:       !_initialDownloadComplete && !_userHide && QGroundControl.globalPalette.globalTheme === QGCPalette.Light && _isPilot
 
         Connections {
             target: QGroundControl.multiVehicleManager

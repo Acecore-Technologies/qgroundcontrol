@@ -269,48 +269,51 @@ void InitialConnectTest::_subsystemFailureFallsThrough_data()
     QTest::addColumn<bool>("blockMissionProtocolImmediately");
     QTest::addColumn<bool>("blockMissionProtocolAfterMissionLoad");
     QTest::addColumn<bool>("expectParametersReady");
+    QTest::addColumn<bool>("expectInitialConnectComplete");
 
     // Each state's underlying subsystem must handle its own timeouts/retries and
     // always signal completion, so initial connect finishes without outer timeouts.
-    // +----------------+-------------------+---------+
-    // | State          | Failure Injection | Params? |
-    // +----------------+-------------------+---------+
-    // | StandardModes  | Block AVAIL_MODES | Yes     |
-    // | CompInfo       | Block COMP_META   | Yes     |
-    // | Parameters     | No param response | No      |
-    // | Mission        | Block mission req | Yes     |
-    // | GeoFence       | Block after msn   | Yes     |
-    // +----------------+-------------------+---------+
+    // The exception is the parameters: they are requested for as long as the vehicle
+    // does not answer, and initial connect waits for them.
+    // +----------------+-------------------+---------+-----------+
+    // | State          | Failure Injection | Params? | Complete? |
+    // +----------------+-------------------+---------+-----------+
+    // | StandardModes  | Block AVAIL_MODES | Yes     | Yes       |
+    // | CompInfo       | Block COMP_META   | Yes     | Yes       |
+    // | Parameters     | No param response | No      | No        |
+    // | Mission        | Block mission req | Yes     | Yes       |
+    // | GeoFence       | Block after msn   | Yes     | Yes       |
+    // +----------------+-------------------+---------+-----------+
 
     QTest::addRow("StandardModes")
         << QList<uint32_t>{MAVLINK_MSG_ID_AVAILABLE_MODES}
         << static_cast<int>(MockConfiguration::FailNone)
         << false << false
-        << true;
+        << true << true;
 
     QTest::addRow("CompInfo")
         << QList<uint32_t>{MAVLINK_MSG_ID_COMPONENT_METADATA}
         << static_cast<int>(MockConfiguration::FailNone)
         << false << false
-        << true;
+        << true << true;
 
     QTest::addRow("Parameters")
         << QList<uint32_t>{}
         << static_cast<int>(MockConfiguration::FailParamNoResponseToRequestList)
         << false << false
-        << false;
+        << false << false;
 
     QTest::addRow("Mission")
         << QList<uint32_t>{}
         << static_cast<int>(MockConfiguration::FailNone)
         << true << false
-        << true;
+        << true << true;
 
     QTest::addRow("GeoFence")
         << QList<uint32_t>{}
         << static_cast<int>(MockConfiguration::FailNone)
         << false << true
-        << true;
+        << true << true;
 }
 
 void InitialConnectTest::_subsystemFailureFallsThrough()
@@ -320,6 +323,7 @@ void InitialConnectTest::_subsystemFailureFallsThrough()
     QFETCH(bool, blockMissionProtocolImmediately);
     QFETCH(bool, blockMissionProtocolAfterMissionLoad);
     QFETCH(bool, expectParametersReady);
+    QFETCH(bool, expectInitialConnectComplete);
 
     // Per-row expected noise from the injected subsystem failure.
     if (blockedMessageIds.contains(MAVLINK_MSG_ID_AVAILABLE_MODES) || blockedMessageIds.contains(MAVLINK_MSG_ID_COMPONENT_METADATA)) {
@@ -329,10 +333,6 @@ void InitialConnectTest::_subsystemFailureFallsThrough()
     if (blockedMessageIds.contains(MAVLINK_MSG_ID_COMPONENT_METADATA)) {
         ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg,
                          QRegularExpression("failed to load metadata"));
-    }
-    if (configFailureMode == static_cast<int>(MockConfiguration::FailParamNoResponseToRequestList)) {
-        ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
-                         QRegularExpression("did not respond to request for parameters"));
     }
     if (blockMissionProtocolImmediately || blockMissionProtocolAfterMissionLoad) {
         ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
@@ -380,11 +380,18 @@ void InitialConnectTest::_subsystemFailureFallsThrough()
     }
 
     QSignalSpy initialConnectCompleteSpy{_vehicle, &Vehicle::initialConnectComplete};
-    if (!_vehicle->isInitialConnectComplete()) {
-        QVERIFY(initialConnectCompleteSpy.wait(TestTimeout::longMs()));
+    if (expectInitialConnectComplete) {
+        if (!_vehicle->isInitialConnectComplete()) {
+            QVERIFY(initialConnectCompleteSpy.wait(TestTimeout::longMs()));
+        }
+        QVERIFY(_vehicle->initialPlanRequestComplete());
+    } else {
+        // Still requesting the parameters after the retries of one round are used up
+        QVERIFY_TRUE_WAIT(_mockLink->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST) > ParameterManager::kMaxInitialRequestListRetry + 2,
+                          2 * ParameterManager::kTestMaxInitialRequestTimeMs);
+        QVERIFY(!_vehicle->isInitialConnectComplete());
     }
     QCOMPARE(_vehicle->parameterManager()->parametersReady(), expectParametersReady);
-    QVERIFY(_vehicle->initialPlanRequestComplete());
 
     _disconnectMockLink();
 }

@@ -80,7 +80,8 @@ void ParameterManagerTest::_requestListMissingParamSuccess()
     _noFailureWorker(MockConfiguration::FailMissingParamOnInitialRequest);
 }
 
-// Test no response to param_request_list
+// Test no response to param_request_list: the request is repeated for as long as the vehicle does not answer,
+// without ever reporting an error to the user.
 void ParameterManagerTest::_requestListNoResponse()
 {
     QVERIFY2(!_mockLink, "MockLink already connected");
@@ -98,21 +99,25 @@ void ParameterManagerTest::_requestListNoResponse()
     QVERIFY(vehicle);
     QSignalSpy spyParamsReady(vehicleMgr, &MultiVehicleManager::parameterReadyVehicleAvailableChanged);
     QSignalSpy spyProgress(vehicle->parameterManager(), &ParameterManager::loadProgressChanged);
-    expectAppMessage(QRegularExpression("did not respond to request for parameters"));
-    // We should not get any progress bar updates, nor a parameter ready signal.
-    // ParameterManager exhausts initial request retries in bounded test intervals.
-    QVERIFY_NO_SIGNAL_WAIT(spyProgress, TestTimeout::shortMs());
-    QVERIFY_NO_SIGNAL_WAIT(spyParamsReady, ParameterManager::kTestMaxInitialRequestTimeMs);
-    verifyExpectedLogMessage();
+    // The request list is still being sent after the retries of one round are used up
+    QVERIFY_TRUE_WAIT(_mockLink->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_LIST) > ParameterManager::kMaxInitialRequestListRetry + 2,
+                      2 * ParameterManager::kTestMaxInitialRequestTimeMs);
+    // We should not get any progress bar updates, nor a parameter ready signal. An error message shown to the
+    // user would fail the test as an unexpected log message.
+    QCOMPARE(spyProgress.count(), 0);
+    QCOMPARE(spyParamsReady.count(), 0);
+    QVERIFY(!vehicle->parameterManager()->parametersReady());
 }
 
-// MockLink will fail to send a param on initial request, it will also fail to send it on subsequent
-// param_read requests.
-void ParameterManagerTest::_requestListMissingParamFail()
+// MockLink does not send one param on the initial request and does not answer the param_read requests for it
+// either: the initial load must neither complete without the param nor give up on it, and complete once the
+// vehicle answers.
+void ParameterManagerTest::_requestListMissingParamRetriedUntilAnswered()
 {
     _ignoreParamResponseTimeouts();
     QVERIFY2(!_mockLink, "MockLink already connected");
-    _mockLink = MockLink::startPX4MockLink(MockConfiguration::OptionNone, MockConfiguration::FailMissingParamOnAllRequests);
+    _mockLink = MockLink::startPX4MockLink(MockConfiguration::OptionNone, MockConfiguration::FailMissingParamOnInitialRequest);
+    _mockLink->setParamRequestReadFailureMode(MockLink::FailParamRequestReadNoResponse);
     MultiVehicleManager* vehicleMgr = MultiVehicleManager::instance();
     QVERIFY(vehicleMgr);
     // Wait for the Vehicle to get created
@@ -126,16 +131,24 @@ void ParameterManagerTest::_requestListMissingParamFail()
     QVERIFY(vehicle);
     QSignalSpy spyParamsReady(vehicleMgr, &MultiVehicleManager::parameterReadyVehicleAvailableChanged);
     QSignalSpy spyProgress(vehicle->parameterManager(), &ParameterManager::loadProgressChanged);
-    // We will get progress bar updates, since it will fail after getting partially through the request
+    // We will get progress bar updates, since it gets partially through the request
     QVERIFY_SIGNAL_WAIT(spyProgress, TestTimeout::shortMs());
     arguments = spyProgress.takeFirst();
     QCOMPARE(arguments.count(), 1);
     QVERIFY(arguments.at(0).toFloat() > 0.0f);
-    expectAppMessage(QRegularExpression("was unable to retrieve the full set of parameters"));
-    // We should get a parameters ready signal, but Vehicle should indicate missing params
+    // A single index is given up on after 5 re-requests of (1 + kParamRequestReadRetryCount) param_read each.
+    // More requests than that show the index is being requested again.
+    constexpr int requestsOfOneRound = 5 * (ParameterManager::kParamRequestReadRetryCount + 1);
+    QVERIFY_TRUE_WAIT(_mockLink->receivedMavlinkMessageCount(MAVLINK_MSG_ID_PARAM_REQUEST_READ) > requestsOfOneRound + 5,
+                      TestTimeout::longMs());
+    // Still loading. An error message shown to the user would fail the test as an unexpected log message.
+    QCOMPARE(spyParamsReady.count(), 0);
+    QVERIFY(!vehicle->parameterManager()->parametersReady());
+    // Once the vehicle answers the load completes, with all parameters
+    _mockLink->setParamRequestReadFailureMode(MockLink::FailParamRequestReadNone);
     QVERIFY_SIGNAL_WAIT(spyParamsReady, TestTimeout::longMs());
-    QCOMPARE(vehicle->parameterManager()->missingParameters(), true);
-    verifyExpectedLogMessage();
+    QCOMPARE(spyParamsReady.takeFirst().at(0).toBool(), true);
+    QCOMPARE(vehicle->parameterManager()->missingParameters(), false);
 }
 
 void ParameterManagerTest::_paramWriteNoAckRetry()

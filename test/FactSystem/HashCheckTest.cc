@@ -150,9 +150,6 @@ void HashCheckTest::_hashCheckMatrix()
     // the resulting warning is expected for those rows.
     ignoreLogMessage("ComponentInformation.RequestMetaDataTypeStateMachine", QtWarningMsg,
                      QRegularExpression("failed to load metadata"));
-    // BothTimersExhaust row: parameters never become ready, producing a showAppMessage for the timeout.
-    ignoreLogMessage("API.QGCApplication.AppMessage", QtDebugMsg,
-                     QRegularExpression("did not respond to request for parameters"));
     QFETCH(bool, px4);
     QFETCH(bool, highLatency);
     QFETCH(bool, populateCache);

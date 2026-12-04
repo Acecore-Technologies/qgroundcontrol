@@ -801,7 +801,8 @@ Fact *ParameterManager::getParameter(int componentId, const QString &paramName)
 
     const QString mappedParamName = _remapParamNameToVersion(paramName);
     if (!_mapCompId2FactMap.contains(componentId) || !_mapCompId2FactMap[componentId].contains(mappedParamName)) {
-        qgcApp()->reportMissingParameter(componentId, mappedParamName);
+        // Not reported to the user: the parameters of a vehicle which does not answer (yet), for example because
+        // this ground station is the observer, are requested until they arrive.
         return &_defaultFact;
     }
 
@@ -1314,6 +1315,13 @@ void ParameterManager::_checkInitialLoadComplete()
         return;
     }
 
+    // The initial load never completes with missing parameters: the indices which were given up on are requested
+    // again, until the vehicle answers.
+    if (_retryFailedReadParams()) {
+        _waitingParamTimeoutTimer.start();
+        return;
+    }
+
     // We aren't waiting for any more initial parameter updates, initial parameter loading is complete
     _initialLoadComplete = true;
 
@@ -1331,33 +1339,7 @@ void ParameterManager::_checkInitialLoadComplete()
 
     qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Initial load complete";
 
-    // Check for index based load failures
-    QString indexList;
-    bool initialLoadFailures = false;
-    for (const int componentId: _failedReadParamIndexMap.keys()) {
-        for (const int paramIndex: _failedReadParamIndexMap[componentId]) {
-            if (initialLoadFailures) {
-                indexList += ", ";
-            }
-            indexList += QStringLiteral("%1:%2").arg(componentId).arg(paramIndex);
-            initialLoadFailures = true;
-            qCDebug(ParameterManagerLog) << _logVehiclePrefix(componentId) << "Gave up on initial load after max retries (paramIndex:" << paramIndex << ")";
-        }
-    }
-
     _missingParameters = false;
-    if (initialLoadFailures) {
-        _missingParameters = true;
-        const QString errorMsg = tr("%1 was unable to retrieve the full set of parameters from vehicle %2. "
-                                    "This will cause %1 to be unable to display its full user interface. "
-                                    "If you are using modified firmware, you may need to resolve any vehicle startup errors to resolve the issue. "
-                                    "If you are using standard firmware, you may need to upgrade to a newer version to resolve the issue.").arg(QCoreApplication::applicationName()).arg(_vehicle->id());
-        qCDebug(ParameterManagerLog) << errorMsg;
-        QGC::showAppMessage(errorMsg);
-        if (!QGC::runningUnitTests()) {
-            qCWarning(ParameterManagerLog) << _logVehiclePrefix(-1) << "The following parameter indices could not be loaded after the maximum number of retries:" << indexList;
-        }
-    }
 
     // Signal load complete
     _parametersReady = true;
@@ -1392,20 +1374,39 @@ void ParameterManager::_paramRequestListTimeout()
         return;
     }
 
-    if (!_disableAllRetries && (++_initialRequestRetryCount <= _maxInitialRequestListRetry)) {
-        qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Retrying initial parameter request list";
-        _startParameterDownload(MAV_COMP_ID_ALL);
+    if (_disableAllRetries) {
+        emit initialParametersRequestFailed();
         return;
     }
 
-    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Initial parameter request list retries exhausted, giving up";
-    if (!_vehicle->genericFirmware()) {
-        const QString errorMsg = tr("Vehicle %1 did not respond to request for parameters. "
-                                    "This will cause %2 to be unable to display its full user interface.").arg(_vehicle->id()).arg(QCoreApplication::applicationName());
-        qCDebug(ParameterManagerLog) << errorMsg;
-        QGC::showAppMessage(errorMsg);
+    // The request is repeated until the vehicle answers. A vehicle which does not answer is not an error: this
+    // ground station may be the observer, or the vehicle may not be reachable yet.
+    if (++_initialRequestRetryCount > _maxInitialRequestListRetry) {
+        qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Initial parameter request list retries exhausted, starting over";
+        _initialRequestRetryCount = 0;
+        // Also gives the FTP download, which is dropped after two failures, another chance
+        _tryftp = _vehicle->apmFirmware();
     }
-    emit initialParametersRequestFailed();
+    qCDebug(ParameterManagerLog) << _logVehiclePrefix(-1) << "Retrying initial parameter request list";
+    _startParameterDownload(MAV_COMP_ID_ALL);
+}
+
+bool ParameterManager::_retryFailedReadParams()
+{
+    bool paramsRequested = false;
+
+    for (auto it = _failedReadParamIndexMap.begin(); it != _failedReadParamIndexMap.end(); ++it) {
+        const int componentId = it.key();
+        for (const int paramIndex: std::as_const(it.value())) {
+            qCDebug(ParameterManagerLog) << _logVehiclePrefix(componentId) << "Retrying failed parameter (paramIndex:" << paramIndex << ")";
+            _waitingReadParamIndexMap[componentId][paramIndex] = 0;
+            _mavlinkParamRequestRead(componentId, QString(), paramIndex, false /* notifyFailure */);
+            paramsRequested = true;
+        }
+    }
+    _failedReadParamIndexMap.clear();
+
+    return paramsRequested;
 }
 
 QString ParameterManager::_remapParamNameToVersion(const QString &paramName) const

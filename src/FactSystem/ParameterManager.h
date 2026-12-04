@@ -122,7 +122,7 @@ signals:
     void missingParametersChanged(bool missingParameters);
     void loadProgressChanged(float value);
     void cacheCheckOnlyFailed();
-    void initialParametersRequestFailed();      ///< Vehicle never responded to PARAM_REQUEST_LIST, all retries exhausted
+    void initialParametersRequestFailed();      ///< Vehicle did not respond to PARAM_REQUEST_LIST and retries are disabled (otherwise the request is repeated until it responds)
     void pendingWritesChanged(bool pendingWrites);
     void parameterDownloadSkippedChanged();
     void factAdded(int componentId, Fact *fact);
@@ -177,6 +177,9 @@ private:
     bool _fillIndexBatchQueue(bool waitingParamTimeout);
     void _updateProgressBar();
     void _checkInitialLoadComplete();
+    /// Requests again the parameter indices which were given up on during the initial load
+    ///     @return true: there were such indices
+    bool _retryFailedReadParams();
     void _ftpDownloadComplete(const QString &fileName, const QString &errorMsg);
     void _ftpDownloadProgress(float progress);
     /// Parse the binary parameter file and inject the parameters in the qgc fact system.

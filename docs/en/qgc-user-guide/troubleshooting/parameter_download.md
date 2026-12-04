@@ -1,10 +1,10 @@
 # Parameter Download failures
 
 The majority of parameter download failures are caused by a communication link which is noisy and has a high loss rate.
-Although the parameter protocol has retry logic for such a case it will eventually give up.
-At which point you will get an error stating that QGC was unable to retrieve the full set or parameters.
+The parameter protocol has retry logic for such a case and it does not give up: the missing parameters are requested until the vehicle answers, and no error is shown.
+The same happens while the vehicle does not answer at all, for example because this ground station is the observer and not the pilot.
 
-Although you can still fly the vehicle in this state it is not recommended.
+Although you can still fly the vehicle while the download is not complete it is not recommended.
 Also the vehicle setup pages will not be available.
 
 You can see the loss rate for your link from the [App Settings > Telemetry](../settings_view/telemetry.md) page.

@@ -12,7 +12,7 @@ private slots:
     void _noFailure();
     void _requestListNoResponse();
     void _requestListMissingParamSuccess();
-    void _requestListMissingParamFail();
+    void _requestListMissingParamRetriedUntilAnswered();
     void _paramWriteNoAckRetry();
     void _paramWriteNoAckPermanent();
     void _paramWriteUInt8();
