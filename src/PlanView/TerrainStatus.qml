@@ -3,6 +3,7 @@ import QtGraphs
 
 import QGroundControl
 import QGroundControl.Controls
+import QGroundControl.GeoZone
 
 Rectangle {
     id:         root
@@ -23,6 +24,24 @@ Rectangle {
     property real _maxAMSLAltitude:         isNaN(terrainProfile.maxAMSLAlt) ? 100 : terrainProfile.maxAMSLAlt
     property real _missionTotalDistance:    isNaN(missionController.missionTotalDistance) ? 100 : missionController.missionTotalDistance
     property var  _unitsConversion:         QGroundControl.unitsConversion
+    // Distances along the mission, long missions in km or miles, with round ticks
+    readonly property real   _axisDistance:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
+    readonly property bool   _metricDistance:  _unitsConversion.appSettingsHorizontalDistanceUnitsString === "m"
+    readonly property real   _axisScale:       _metricDistance ? (_axisDistance >= 1000 ? 1000 : 1) : (_axisDistance >= 5280 ? 5280 : 1)
+    readonly property string _axisUnit:        _axisScale === 1 ? _unitsConversion.appSettingsHorizontalDistanceUnitsString : (_metricDistance ? qsTr("km") : qsTr("mi"))
+    // The unit follows the numbers of the labels when the label format can hold it: plain ASCII without conversions.
+    // A unit translated to another script is the axis title instead.
+    readonly property bool   _axisUnitInLabels: /^[\x20-\x7E]*$/.test(_axisUnit) && _axisUnit.indexOf("%") < 0
+    readonly property real   _axisMax:         _axisDistance / _axisScale
+    readonly property real   _axisTickInterval: {
+        const raw = _axisMax / 4
+        if (!(raw > 0)) {
+            return 1
+        }
+        const magnitude = Math.pow(10, Math.floor(Math.log10(raw)))
+        const fraction = raw / magnitude
+        return (fraction < 1.5 ? 1 : (fraction < 3.5 ? 2 : (fraction < 7.5 ? 5 : 10))) * magnitude
+    }
 
     QGCPalette { id: qgcPal }
 
@@ -77,10 +96,16 @@ Rectangle {
                 axisX: ValueAxis {
                     id:                         axisX
                     min:                        0
-                    max:                        _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(_missionTotalDistance)
+                    max:                        _axisMax
                     lineVisible:                true
-                    tickInterval:               max > 0 ? max / 4 : 1
-                    labelDecimals:              1
+                    tickAnchor:                 0
+                    tickInterval:               _axisTickInterval
+                    labelFormat:                (_axisTickInterval < 1 ? "%.1f" : "%.0f") + (_axisUnitInLabels ? " " + _axisUnit : "")
+                    titleVisible:               !_axisUnitInLabels
+                    titleText:                  _axisUnitInLabels ? "" : _axisUnit
+                    titleColor:                 qgcPal.text
+                    titleFont.family:           ScreenTools.normalFontFamily
+                    titleFont.pointSize:        ScreenTools.smallFontPointSize
                 }
 
                 axisY: ValueAxis {
@@ -128,10 +153,16 @@ Rectangle {
                 height:             chart.plotArea.height
                 visibleWidth:       chart.plotArea.width
                 missionController:  root.missionController
-                horizontalScale:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(1)
+                horizontalScale:    _unitsConversion.metersToAppSettingsHorizontalDistanceUnits(1) / _axisScale
                 verticalScale:      _unitsConversion.metersToAppSettingsVerticalDistanceUnits(1)
 
                 onProfileChanged:   terrainProfile.updateSeries(terrainSeries, flightSeries, missingSeries, collisionSeries)
+
+                GeoZoneProfileOverlay {
+                    anchors.fill:       parent
+                    terrainProfile:     terrainProfile
+                    missionController:  root.missionController
+                }
 
                 Repeater {
                     model: missionController.visualItems
