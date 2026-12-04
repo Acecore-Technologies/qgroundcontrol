@@ -215,6 +215,8 @@ DECLARE_SETTINGSFACT(AppSettings, disableAllPersistence)
 DECLARE_SETTINGSFACT(AppSettings, firstRunPromptIdsShown)
 DECLARE_SETTINGSFACT(AppSettings, favoriteParameters)
 DECLARE_SETTINGSFACT(AppSettings, showAppLogTimestampAsElapsedTime)
+DECLARE_SETTINGSFACT(AppSettings, taisyncFlyViewShow)
+DECLARE_SETTINGSFACT(AppSettings, taisyncFlyDataSave)
 
 DECLARE_SETTINGSFACT_NO_FUNC(AppSettings, indoorPalette)
 {
@@ -359,6 +361,27 @@ QString AppSettings::mavlinkActionsSavePath(void)
 QString AppSettings::settingsSavePath(void)
 {
     return _childSavePath(settingsDirectory);
+}
+
+QString AppSettings::linkLogSavePath(void)
+{
+    return _childSavePath(linkLogsDirectory);
+}
+
+void AppSettings::setIsPilot(bool s)
+{
+    if (_isPilot != s) {
+        _isPilot = s;
+        emit isPilotChanged();
+    }
+}
+
+void AppSettings::setShowExtra(bool s)
+{
+    if (_showExtra != s) {
+        _showExtra = s;
+        emit showExtraChanged();
+    }
 }
 
 QList<int> AppSettings::firstRunPromptsIdsVariantToList(const QVariant& firstRunPromptIds)

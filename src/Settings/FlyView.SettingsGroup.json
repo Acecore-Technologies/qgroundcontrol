@@ -104,6 +104,30 @@
             "keywords": "home position"
         },
         {
+            "name": "batteryMaxVoltage",
+            "shortDesc": "Battery voltage shown as 100% when the vehicle does not report a percentage.",
+            "longDesc": "Maximum battery voltage used by Fly View voltage display settings.",
+            "type": "double",
+            "units": "V",
+            "decimalPlaces": 2,
+            "min": 0,
+            "default": 0,
+            "label": "Battery maximum voltage",
+            "keywords": "battery,voltage,percent"
+        },
+        {
+            "name": "batteryMinVoltage",
+            "shortDesc": "Battery voltage shown as 0% when the vehicle does not report a percentage.",
+            "longDesc": "Minimum battery voltage used by Fly View voltage display settings.",
+            "type": "double",
+            "units": "V",
+            "decimalPlaces": 2,
+            "min": 0,
+            "default": 0,
+            "label": "Battery minimum voltage",
+            "keywords": "battery,voltage,percent"
+        },
+        {
             "name": "instrumentQmlFile2",
             "shortDesc": "Select the instrument panel display style for the Fly view.",
             "type": "string",

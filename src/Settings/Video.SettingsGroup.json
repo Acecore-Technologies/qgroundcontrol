@@ -30,6 +30,62 @@
             "keywords": "rtsp,video url,stream url"
         },
         {
+            "name": "autoMultiVideos",
+            "shortDesc": "Switch the video stream with the system id (1-4) of the active vehicle.",
+            "longDesc": "Auto Multi Videos",
+            "type": "bool",
+            "default": false,
+            "label": "Auto Multi Videos",
+            "keywords": "multi video,stream"
+        },
+        {
+            "name": "multiVideoIndex",
+            "shortDesc": "Select local multi video channel.",
+            "longDesc": "Select local multi video channel.",
+            "type": "uint32",
+            "enumStrings": "1,2",
+            "enumValues": "1,2",
+            "default": 1,
+            "label": "Multi Video Index",
+            "keywords": "multi video,stream"
+        },
+        {
+            "name": "rtspUrl1",
+            "shortDesc": "Network address for RTSP video stream 1 (e.g. rtsp://192.168.42.1:554/live).",
+            "longDesc": "RTSP url address and port to bind to for video stream. Example: rtsp://192.168.42.1:554/live",
+            "type": "string",
+            "default": "",
+            "label": "RTSP URL 1",
+            "keywords": "rtsp,video url,stream url"
+        },
+        {
+            "name": "rtspUrl2",
+            "shortDesc": "Network address for RTSP video stream 2 (e.g. rtsp://192.168.42.1:554/live).",
+            "longDesc": "RTSP url address and port to bind to for video stream. Example: rtsp://192.168.42.1:554/live",
+            "type": "string",
+            "default": "",
+            "label": "RTSP URL 2",
+            "keywords": "rtsp,video url,stream url"
+        },
+        {
+            "name": "udpUrl1",
+            "shortDesc": "Network address and port for UDP video stream 1 (e.g. 0.0.0.0:5600).",
+            "longDesc": "UDP url address and port to bind to for video stream. Example: 0.0.0.0:5600",
+            "type": "string",
+            "default": "0.0.0.0:5600",
+            "label": "UDP URL 1",
+            "keywords": "udp,video url,stream url"
+        },
+        {
+            "name": "udpUrl2",
+            "shortDesc": "Network address and port for UDP video stream 2 (e.g. 0.0.0.0:5601).",
+            "longDesc": "UDP url address and port to bind to for video stream. Example: 0.0.0.0:5601",
+            "type": "string",
+            "default": "0.0.0.0:5600",
+            "label": "UDP URL 2",
+            "keywords": "udp,video url,stream url"
+        },
+        {
             "name": "tcpUrl",
             "shortDesc": "Network address and port for TCP video stream (e.g. 192.168.143.200:3001).",
             "longDesc": "TCP url address and port to bind to for video stream. Example: 192.168.143.200:3001",
@@ -147,7 +203,7 @@
             "shortDesc": "Reduce video latency by approximately 200ms using optimized streaming settings.",
             "longDesc": "If this option is enabled, the rtpjitterbuffer is removed and the video sink is set to assynchronous mode, reducing the latency by about 200 ms.",
             "type": "bool",
-            "default": false,
+            "default": true,
             "label": "Low Latency Mode",
             "keywords": "low latency"
         },
@@ -211,6 +267,26 @@
             "default": false,
             "label": "Disable pixel-aspect-ratio normalization",
             "keywords": "pixel aspect ratio,capsfilter,v4l2,workaround,advanced"
+        },
+        {
+            "name": "forwardVideo",
+            "shortDesc": "Forward the received video stream to another host.",
+            "longDesc": "Video stream forward",
+            "type": "bool",
+            "default": false,
+            "qgcRebootRequired": true,
+            "label": "Video stream forward",
+            "keywords": "forward,video forward"
+        },
+        {
+            "name": "forwardVideoHostName",
+            "shortDesc": "Host IP and port the video stream is forwarded to.",
+            "longDesc": "Host IP and port",
+            "type": "string",
+            "default": "192.168.144.60:8000",
+            "qgcRebootRequired": true,
+            "label": "Host IP and port",
+            "keywords": "forward,video forward,host"
         }
     ]
 }

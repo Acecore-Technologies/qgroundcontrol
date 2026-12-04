@@ -55,6 +55,8 @@ public:
     DEFINE_SETTINGFACT(firstRunPromptIdsShown)
     DEFINE_SETTINGFACT(favoriteParameters)
     DEFINE_SETTINGFACT(showAppLogTimestampAsElapsedTime)
+    DEFINE_SETTINGFACT(taisyncFlyViewShow)
+    DEFINE_SETTINGFACT(taisyncFlyDataSave)
 
     // QSettings key for clearSettingsNextBoot. Accessed directly by QGCApplication
     // at startup before SettingsManager is initialized.
@@ -69,6 +71,10 @@ public:
     Q_PROPERTY(QString crashSavePath            READ crashSavePath              NOTIFY savePathsChanged)
     Q_PROPERTY(QString mavlinkActionsSavePath   READ mavlinkActionsSavePath     NOTIFY savePathsChanged)
     Q_PROPERTY(QString settingsSavePath         READ settingsSavePath           NOTIFY savePathsChanged)
+    Q_PROPERTY(QString linkLogSavePath          READ linkLogSavePath            NOTIFY savePathsChanged)
+
+    Q_PROPERTY(bool isPilot READ isPilot WRITE setIsPilot NOTIFY isPilotChanged)
+    Q_PROPERTY(bool showExtra READ showExtra WRITE setShowExtra NOTIFY showExtraChanged)
 
     Q_PROPERTY(QString planFileExtension        MEMBER planFileExtension        CONSTANT)
     Q_PROPERTY(QString waypointsFileExtension   MEMBER waypointsFileExtension   CONSTANT)
@@ -90,6 +96,13 @@ public:
     QString crashSavePath         ();
     QString mavlinkActionsSavePath();
     QString settingsSavePath      ();
+    QString linkLogSavePath       ();
+
+    bool isPilot() const { return _isPilot; }
+    bool showExtra() const { return _showExtra; }
+
+    void setIsPilot(bool s);
+    void setShowExtra(bool s);
 
     // Helper methods for working with firstRunPromptIds QVariant settings string list
     static QList<int> firstRunPromptsIdsVariantToList   (const QVariant& firstRunPromptIds);
@@ -117,9 +130,12 @@ public:
     static constexpr const char* crashDirectory =           QT_TRANSLATE_NOOP("AppSettings", "CrashLogs");
     static constexpr const char* mavlinkActionsDirectory =  QT_TRANSLATE_NOOP("AppSettings", "MavlinkActions");
     static constexpr const char* settingsDirectory =        QT_TRANSLATE_NOOP("AppSettings", "Settings");
+    static constexpr const char* linkLogsDirectory =        QT_TRANSLATE_NOOP("AppSettings", "LinkLogs");
 
 signals:
     void savePathsChanged();
+    void isPilotChanged();
+    void showExtraChanged();
 
 private slots:
     void _indoorPaletteChanged();
@@ -139,6 +155,9 @@ private:
         const char*         languageName;
     } LanguageInfo_t;
     static LanguageInfo_t _rgLanguageInfo[];
+
+    bool _isPilot = true;
+    bool _showExtra = false;
 
     friend class QGCApplication;
 };

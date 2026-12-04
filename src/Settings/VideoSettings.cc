@@ -93,6 +93,10 @@ DECLARE_SETTINGSFACT(VideoSettings, maxVideoSize)
 DECLARE_SETTINGSFACT(VideoSettings, enableStorageLimit)
 DECLARE_SETTINGSFACT(VideoSettings, streamEnabled)
 DECLARE_SETTINGSFACT(VideoSettings, disableWhenDisarmed)
+DECLARE_SETTINGSFACT(VideoSettings, forwardVideo)
+DECLARE_SETTINGSFACT(VideoSettings, forwardVideoHostName)
+DECLARE_SETTINGSFACT(VideoSettings, autoMultiVideos)
+DECLARE_SETTINGSFACT(VideoSettings, multiVideoIndex)
 
 DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, videoSource)
 {
@@ -227,6 +231,42 @@ DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, tcpUrl)
         connect(_tcpUrlFact, &Fact::valueChanged, this, &VideoSettings::_configChanged);
     }
     return _tcpUrlFact;
+}
+
+DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, rtspUrl1)
+{
+    if (!_rtspUrl1Fact) {
+        _rtspUrl1Fact = _createSettingsFact(rtspUrl1Name);
+        connect(_rtspUrl1Fact, &Fact::valueChanged, this, &VideoSettings::_configChanged);
+    }
+    return _rtspUrl1Fact;
+}
+
+DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, rtspUrl2)
+{
+    if (!_rtspUrl2Fact) {
+        _rtspUrl2Fact = _createSettingsFact(rtspUrl2Name);
+        connect(_rtspUrl2Fact, &Fact::valueChanged, this, &VideoSettings::_configChanged);
+    }
+    return _rtspUrl2Fact;
+}
+
+DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, udpUrl1)
+{
+    if (!_udpUrl1Fact) {
+        _udpUrl1Fact = _createSettingsFact(udpUrl1Name);
+        connect(_udpUrl1Fact, &Fact::valueChanged, this, &VideoSettings::_configChanged);
+    }
+    return _udpUrl1Fact;
+}
+
+DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, udpUrl2)
+{
+    if (!_udpUrl2Fact) {
+        _udpUrl2Fact = _createSettingsFact(udpUrl2Name);
+        connect(_udpUrl2Fact, &Fact::valueChanged, this, &VideoSettings::_configChanged);
+    }
+    return _udpUrl2Fact;
 }
 
 bool VideoSettings::streamConfigured(void)

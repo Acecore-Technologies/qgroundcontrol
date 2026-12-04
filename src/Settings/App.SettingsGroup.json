@@ -389,6 +389,22 @@
             "default": true,
             "label": "Elapsed Timestamps",
             "keywords": "log,time,elapsed,timestamp,console"
+        },
+        {
+            "name": "taisyncFlyViewShow",
+            "shortDesc": "Show the data of the Taisync radio link in the Fly View.",
+            "type": "bool",
+            "default": false,
+            "label": "Show link data",
+            "keywords": "taisync,link,rssi,snr"
+        },
+        {
+            "name": "taisyncFlyDataSave",
+            "shortDesc": "Save the data of the Taisync radio link to a log file.",
+            "type": "bool",
+            "default": true,
+            "label": "Save link data",
+            "keywords": "taisync,link,log"
         }
     ]
 }

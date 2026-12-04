@@ -91,6 +91,15 @@
             "default": false,
             "label": "Skip param/plan download if flying on connect",
             "keywords": "initial download"
+        },
+        {
+            "name": "forwardMavlinkByTcp",
+            "shortDesc": "Forward MAVLink through a TCP server instead of UDP.",
+            "longDesc": "Enable mavlink forwarding by TCP",
+            "type": "bool",
+            "default": false,
+            "label": "Use TCP",
+            "keywords": "forward,tcp,mavlink forward"
         }
     ]
 }
