@@ -6,7 +6,9 @@
         "autoStreamConfig": "QGroundControl.videoManager.autoStreamConfigured",
         "sourceDisabled": "videoSource === QGroundControl.settingsManager.videoSettings.disabledVideoSource",
         "isStreamSource": "QGroundControl.videoManager.isStreamSource",
-        "rtpLatencyVisible": "!QGroundControl.settingsManager.videoSettings.lowLatencyMode.rawValue"
+        "rtpLatencyVisible": "!QGroundControl.settingsManager.videoSettings.lowLatencyMode.rawValue",
+        "multiVideoSupported": "videoSource === QGroundControl.settingsManager.videoSettings.rtspVideoSource || videoSource === QGroundControl.settingsManager.videoSettings.udp264VideoSource || videoSource === QGroundControl.settingsManager.videoSettings.udp265VideoSource",
+        "multiVideo": "multiVideoSupported && QGroundControl.settingsManager.videoSettings.autoMultiVideos.userVisible && QGroundControl.settingsManager.videoSettings.autoMultiVideos.rawValue"
     },
     "groups": [
         {
@@ -23,12 +25,25 @@
         },
         {
             "heading": "Connection",
-            "keywords": ["rtsp", "tcp", "udp", "mpegts", "video url", "stream url"],
+            "keywords": ["rtsp", "tcp", "udp", "mpegts", "video url", "stream url", "multi video"],
             "showWhen": "!sourceDisabled && !autoStreamConfig",
             "controls": [
                 {
+                    "setting": "videoSettings.autoMultiVideos",
+                    "label": "Multi Video",
+                    "showWhen": "multiVideoSupported"
+                },
+                {
                     "setting": "videoSettings.rtspUrl",
-                    "showWhen": "videoSource === QGroundControl.settingsManager.videoSettings.rtspVideoSource"
+                    "showWhen": "videoSource === QGroundControl.settingsManager.videoSettings.rtspVideoSource && !multiVideo"
+                },
+                {
+                    "setting": "videoSettings.rtspUrl1",
+                    "showWhen": "videoSource === QGroundControl.settingsManager.videoSettings.rtspVideoSource && multiVideo"
+                },
+                {
+                    "setting": "videoSettings.rtspUrl2",
+                    "showWhen": "videoSource === QGroundControl.settingsManager.videoSettings.rtspVideoSource && multiVideo"
                 },
                 {
                     "setting": "videoSettings.tcpUrl",
@@ -36,7 +51,31 @@
                 },
                 {
                     "setting": "videoSettings.udpUrl",
-                    "showWhen": "videoSource === QGroundControl.settingsManager.videoSettings.udp264VideoSource || videoSource === QGroundControl.settingsManager.videoSettings.udp265VideoSource || videoSource === QGroundControl.settingsManager.videoSettings.mpegtsVideoSource"
+                    "showWhen": "(videoSource === QGroundControl.settingsManager.videoSettings.udp264VideoSource || videoSource === QGroundControl.settingsManager.videoSettings.udp265VideoSource || videoSource === QGroundControl.settingsManager.videoSettings.mpegtsVideoSource) && !multiVideo"
+                },
+                {
+                    "setting": "videoSettings.udpUrl1",
+                    "showWhen": "(videoSource === QGroundControl.settingsManager.videoSettings.udp264VideoSource || videoSource === QGroundControl.settingsManager.videoSettings.udp265VideoSource) && multiVideo"
+                },
+                {
+                    "setting": "videoSettings.udpUrl2",
+                    "showWhen": "(videoSource === QGroundControl.settingsManager.videoSettings.udp264VideoSource || videoSource === QGroundControl.settingsManager.videoSettings.udp265VideoSource) && multiVideo"
+                }
+            ]
+        },
+        {
+            "heading": "Forward",
+            "keywords": ["forward", "video forward", "forward host"],
+            "showWhen": "!sourceDisabled && (isStreamSource || autoStreamConfig)",
+            "controls": [
+                {
+                    "setting": "videoSettings.forwardVideo",
+                    "label": "Forward Enable"
+                },
+                {
+                    "setting": "videoSettings.forwardVideoHostName",
+                    "label": "Forward Host",
+                    "showWhen": "QGroundControl.settingsManager.videoSettings.forwardVideo.rawValue"
                 }
             ]
         },
@@ -69,7 +108,8 @@
                     "setting": "videoSettings.forceCpuVideoPath"
                 },
                 {
-                    "setting": "videoSettings.forceVideoDecoder"
+                    "setting": "videoSettings.forceVideoDecoder",
+                    "enableWhen": "false"
                 }
             ]
         },

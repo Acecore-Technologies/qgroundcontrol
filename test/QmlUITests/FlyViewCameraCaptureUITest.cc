@@ -1,11 +1,15 @@
 #include "FlyViewCameraCaptureUITest.h"
 
+#include <QtQuick/QQuickItem>
 #include <QtTest/QTest>
 
+#include "Fixtures/RAIIFixtures.h"
 #include "MavlinkCameraControlInterface.h"
 #include "MockLink.h"
 #include "QGCCameraManager.h"
+#include "SettingsManager.h"
 #include "Vehicle.h"
+#include "VideoSettings.h"
 
 UT_REGISTER_TEST(FlyViewCameraCaptureUITest, TestLabel::Integration)
 
@@ -67,5 +71,43 @@ void FlyViewCameraCaptureUITest::_testTimelapseShutterStopsCapture()
             QVERIFY_TRUE_WAIT(stopCount() == 1, TestTimeout::mediumMs());
             QVERIFY_TRUE_WAIT(camera->capturePhotosState() == MavlinkCameraControlInterface::CapturePhotosStateIdle,
                               TestTimeout::mediumMs());
+        });
+}
+
+void FlyViewCameraCaptureUITest::_testMultiVideoButtonsSelectLink()
+{
+    VideoSettings* const videoSettings = SettingsManager::instance()->videoSettings();
+    TestFixtures::SettingsFixture settings;
+    settings.setFactValue(videoSettings->videoSource(), QString::fromLatin1(VideoSettings::videoSourceUDPH264));
+    settings.setFactValue(videoSettings->multiVideoIndex(), 1);
+    settings.setFactValue(videoSettings->autoMultiVideos(), false);
+
+    runWithMockLink(
+        [] { return MockLink::startPX4MockLink(MockConfiguration::OptionEnableCamera); },
+        [this, videoSettings]([[maybe_unused]] QPointer<MockLink> mockLink, [[maybe_unused]] Vehicle* vehicle) {
+            const QString button1Name = QStringLiteral("photoVideoControl_multiVideoButton1");
+            const QString button2Name = QStringLiteral("photoVideoControl_multiVideoButton2");
+
+            videoSettings->autoMultiVideos()->setRawValue(true);
+            QQuickItem* const button1 = findVisibleItem(_rootItem, button1Name, TestTimeout::longMs());
+            QQuickItem* const button2 = findVisibleItem(_rootItem, button2Name, TestTimeout::mediumMs());
+            QVERIFY2(button1 && button2, "Video link buttons never became visible");
+
+            videoSettings->autoMultiVideos()->setRawValue(false);
+            QTRY_VERIFY(!findVisibleItem(_rootItem, button1Name, 0));
+            videoSettings->autoMultiVideos()->setRawValue(true);
+            QVERIFY(findVisibleItem(_rootItem, button2Name, TestTimeout::mediumMs()));
+
+            QVERIFY(button1->property("checked").toBool());
+            QVERIFY(!button2->property("checked").toBool());
+
+            QVERIFY(clickItemFraction(button2Name, 0.5, 0.5));
+            QVERIFY_TRUE_WAIT(videoSettings->multiVideoIndex()->rawValue().toInt() == 2, TestTimeout::mediumMs());
+            QVERIFY_TRUE_WAIT(!button1->property("checked").toBool(), TestTimeout::shortMs());
+
+            // Clicking the selected link again must not leave both buttons unchecked
+            QVERIFY(clickItemFraction(button2Name, 0.5, 0.5));
+            QCOMPARE(videoSettings->multiVideoIndex()->rawValue().toInt(), 2);
+            QVERIFY(button2->property("checked").toBool());
         });
 }

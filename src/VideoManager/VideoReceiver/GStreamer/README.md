@@ -110,6 +110,25 @@ gst-launch-1.0 udpsrc port=5600 caps='application/x-rtp, media=(string)video, cl
 
 UDP RTP, RTSP, TCP-MPEG2, MPEG-TS.
 
+### Forwarding the received stream
+
+With **Forward Enable** set in the Video settings (takes effect after a restart), `GstVideoReceiver` adds a third
+branch to the tee and re-sends the received H.264/H.265 stream as RTP over UDP to **Forward Host**
+(`host[:port]`, port 8000 if omitted). The stream is forwarded as received, it is not transcoded. The branch sits
+behind a leaky queue, so a forward target which cannot be reached never holds up display or recording.
+
+To watch the forwarded stream of a QGC that forwards to `<this host>:8000`:
+
+```bash
+gst-launch-1.0 udpsrc port=8000 caps='application/x-rtp, media=(string)video, clock-rate=(int)90000, encoding-name=(string)H264' ! rtph264depay ! h264parse ! avdec_h264 ! autovideosink sync=false
+```
+
+### Pausing the decoder
+
+`VideoManager::pauseVideo()` / `resumeVideo()` close and open the valve in front of the decoder (used while the
+application is in the background). The stream stays connected, recording and forwarding continue, and the decoder
+watchdog is suspended for the time decoding is paused.
+
 ## GStreamer Logging
 
 - In-app: Use QGroundControl's logging settings

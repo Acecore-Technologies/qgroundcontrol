@@ -25,6 +25,9 @@ Rectangle {
     property bool _cameraInVideoMode: !_cameraInPhotoMode
     property bool _videoCaptureIdle: _camera.captureVideoState === MavlinkCameraControlInterface.CaptureVideoStateIdle
     property bool _photoCaptureIdle: _camera.capturePhotosState === MavlinkCameraControlInterface.CapturePhotosStateIdle
+    property var _videoSettings: QGroundControl.settingsManager.videoSettings
+    property string _videoSource: _videoSettings.videoSource.rawValue
+    property bool _multiVideoSupported: _videoSource === _videoSettings.rtspVideoSource || _videoSource === _videoSettings.udp264VideoSource || _videoSource === _videoSettings.udp265VideoSource
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
 
@@ -69,6 +72,29 @@ Rectangle {
                 Layout.alignment: Qt.AlignHCenter
                 text: _camera.modelName
                 visible: _cameraManager.cameras.length > 1
+            }
+
+            // Switch between the two video links of the Video settings
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: _smallMargins
+                visible: _videoSettings.autoMultiVideos.rawValue && _multiVideoSupported
+
+                Repeater {
+                    model: [1, 2]
+
+                    delegate: QGCButton {
+                        required property int modelData
+
+                        objectName: "photoVideoControl_multiVideoButton" + modelData
+                        Layout.preferredWidth: ScreenTools.defaultFontPixelWidth * 6
+                        text: modelData.toString()
+                        checkable: true
+                        autoExclusive: true
+                        checked: _videoSettings.multiVideoIndex.rawValue === modelData
+                        onClicked: _videoSettings.multiVideoIndex.rawValue = modelData
+                    }
+                }
             }
 
             // Photo/Video Mode Selector

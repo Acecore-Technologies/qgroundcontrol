@@ -45,6 +45,7 @@ class VideoManager : public QObject
     Q_PROPERTY(QString  uvcVideoSourceID        READ uvcVideoSourceID                           NOTIFY uvcVideoSourceIDChanged)
 
     friend class VideoManagerInitTest;
+    friend class VideoManagerSettingsTest;
 
 public:
     explicit VideoManager(QObject *parent = nullptr);
@@ -57,6 +58,10 @@ public:
     Q_INVOKABLE void startVideo();
     Q_INVOKABLE void stopRecording();
     Q_INVOKABLE void stopVideo();
+    /// Stop/continue decoding on all receivers while the streams keep running, for the time
+    /// the application is in the background.
+    Q_INVOKABLE void pauseVideo();
+    Q_INVOKABLE void resumeVideo();
 
     void init(QQuickWindow *mainWindow);
     void startVideoBackendInit();
@@ -100,6 +105,7 @@ private slots:
     void _communicationLostChanged(bool communicationLost);
     void _setActiveVehicle(Vehicle *vehicle);
     void _videoSourceChanged();
+    void _multiVideoSourceChanged();
 
 private:
     enum class InitState : uint8_t {
@@ -123,7 +129,10 @@ private:
     void _restartVideo(VideoReceiver *receiver);
     void _startReceiver(VideoReceiver *receiver);
     void _stopReceiver(VideoReceiver *receiver);
+    void _applyMultiVideoUrl();
     static void _cleanupOldVideos();
+    /// Completes a UDP url which is only a port: "5600" -> "0.0.0.0:5600".
+    static QString _fixUdpUrl(const QString &udpUrl);
 
     QList<VideoReceiver*> _videoReceivers;
     SubtitleWriter *_subtitleWriter = nullptr;
@@ -138,6 +147,7 @@ private:
     bool _initialized = false;
     bool _backendDisabledForTests = false;
     bool _fullScreen = false;
+    bool _videoPaused = false;
 
     QAtomicInteger<bool> _decoding = false;
     QAtomicInteger<bool> _recording = false;

@@ -31,7 +31,7 @@
         },
         {
             "name": "autoMultiVideos",
-            "shortDesc": "Switch the video stream with the system id (1-4) of the active vehicle.",
+            "shortDesc": "Switch between two video links (1 and 2) from the camera controls of the Fly View.",
             "longDesc": "Auto Multi Videos",
             "type": "bool",
             "default": false,

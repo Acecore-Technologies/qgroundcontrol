@@ -175,6 +175,7 @@ void VideoManager::init(QQuickWindow *mainWindow)
     VideoBackend::onMainWindowReady(mainWindow);
 
     (void) connect(_videoSettings->videoSource(), &Fact::rawValueChanged, this, &VideoManager::_videoSourceChanged);
+    (void) connect(_videoSettings->videoSource(), &Fact::rawValueChanged, this, &VideoManager::_multiVideoSourceChanged);
     (void) connect(_videoSettings->udpUrl(), &Fact::rawValueChanged, this, &VideoManager::_videoSourceChanged);
     (void) connect(_videoSettings->rtspUrl(), &Fact::rawValueChanged, this, &VideoManager::_videoSourceChanged);
     (void) connect(_videoSettings->tcpUrl(), &Fact::rawValueChanged, this, &VideoManager::_videoSourceChanged);
@@ -195,6 +196,13 @@ void VideoManager::init(QQuickWindow *mainWindow)
     (void) connect(MultiVehicleManager::instance(), &MultiVehicleManager::activeVehicleChanged, this, &VideoManager::_setActiveVehicle);
 
     (void) connect(this, &VideoManager::autoStreamConfiguredChanged, this, &VideoManager::_videoSourceChanged);
+
+    (void) connect(_videoSettings->autoMultiVideos(), &Fact::rawValueChanged, this, &VideoManager::_multiVideoSourceChanged);
+    (void) connect(_videoSettings->multiVideoIndex(), &Fact::rawValueChanged, this, &VideoManager::_multiVideoSourceChanged);
+    (void) connect(_videoSettings->rtspUrl1(), &Fact::rawValueChanged, this, &VideoManager::_multiVideoSourceChanged);
+    (void) connect(_videoSettings->rtspUrl2(), &Fact::rawValueChanged, this, &VideoManager::_multiVideoSourceChanged);
+    (void) connect(_videoSettings->udpUrl1(), &Fact::rawValueChanged, this, &VideoManager::_multiVideoSourceChanged);
+    (void) connect(_videoSettings->udpUrl2(), &Fact::rawValueChanged, this, &VideoManager::_multiVideoSourceChanged);
 
     if (VideoBackend::needsAsyncInit() && _initState.load() == InitState::NotStarted) {
         startVideoBackendInit();
@@ -347,6 +355,14 @@ void VideoManager::_cleanupOldVideos()
         qCDebug(VideoManagerLog) << "Removing old video file:" << path;
         (void) QFile::remove(path);
     }
+}
+
+QString VideoManager::_fixUdpUrl(const QString &udpUrl)
+{
+    const QString url = udpUrl.trimmed();
+    bool isPort = false;
+    (void) url.toUInt(&isPort);
+    return isPort ? QStringLiteral("0.0.0.0:%1").arg(url) : udpUrl;
 }
 
 void VideoManager::startRecording(const QString &videoFile)
@@ -694,9 +710,9 @@ bool VideoManager::_updateSettings(VideoReceiver *receiver)
 
     const QString source = _videoSettings->videoSource()->rawValue().toString();
     if (source == VideoSettings::videoSourceUDPH264) {
-        settingsChanged |= _updateVideoUri(receiver, QStringLiteral("udp://%1").arg(_videoSettings->udpUrl()->rawValue().toString()));
+        settingsChanged |= _updateVideoUri(receiver, QStringLiteral("udp://%1").arg(_fixUdpUrl(_videoSettings->udpUrl()->rawValue().toString())));
     } else if (source == VideoSettings::videoSourceUDPH265) {
-        settingsChanged |= _updateVideoUri(receiver, QStringLiteral("udp265://%1").arg(_videoSettings->udpUrl()->rawValue().toString()));
+        settingsChanged |= _updateVideoUri(receiver, QStringLiteral("udp265://%1").arg(_fixUdpUrl(_videoSettings->udpUrl()->rawValue().toString())));
     } else if (source == VideoSettings::videoSourceMPEGTS) {
         settingsChanged |= _updateVideoUri(receiver, QStringLiteral("mpegts://%1").arg(_videoSettings->udpUrl()->rawValue().toString()));
     } else if (source == VideoSettings::videoSourceRTSP) {
@@ -769,8 +785,57 @@ void VideoManager::_setActiveVehicle(Vehicle *vehicle)
             }
             // connect(receiver->videoStreamInfo(), &QGCVideoStreamInfo::infoChanged, ))
         }
+
+        _multiVideoSourceChanged();
     } else {
         setfullScreen(false);
+    }
+}
+
+void VideoManager::_multiVideoSourceChanged()
+{
+    if (!_activeVehicle || !_videoSettings->autoMultiVideos()->rawValue().toBool()) {
+        return;
+    }
+
+    // A stream configured by the vehicle wins over the manually entered links.
+    QGCCameraManager *cameraManager = _activeVehicle->cameraManager();
+    if (cameraManager && cameraManager->currentStreamInstance()) {
+        return;
+    }
+
+    _applyMultiVideoUrl();
+}
+
+void VideoManager::_applyMultiVideoUrl()
+{
+    Fact *url = nullptr;
+    Fact *url1 = nullptr;
+    Fact *url2 = nullptr;
+
+    const QString source = _videoSettings->videoSource()->rawValue().toString();
+    if ((source == VideoSettings::videoSourceUDPH264) || (source == VideoSettings::videoSourceUDPH265)) {
+        url = _videoSettings->udpUrl();
+        url1 = _videoSettings->udpUrl1();
+        url2 = _videoSettings->udpUrl2();
+    } else if (source == VideoSettings::videoSourceRTSP) {
+        url = _videoSettings->rtspUrl();
+        url1 = _videoSettings->rtspUrl1();
+        url2 = _videoSettings->rtspUrl2();
+    } else {
+        return;
+    }
+
+    // The receiver follows udpUrl/rtspUrl, so switching links is a matter of copying the selected one there.
+    switch (_videoSettings->multiVideoIndex()->rawValue().toInt()) {
+    case 1:
+        url->setRawValue(url1->rawValue());
+        break;
+    case 2:
+        url->setRawValue(url2->rawValue());
+        break;
+    default:
+        break;
     }
 }
 
@@ -821,6 +886,22 @@ void VideoManager::stopVideo()
 {
     for (VideoReceiver *receiver : std::as_const(_videoReceivers)) {
         _stopReceiver(receiver);
+    }
+}
+
+void VideoManager::pauseVideo()
+{
+    _videoPaused = true;
+    for (VideoReceiver *receiver : std::as_const(_videoReceivers)) {
+        receiver->pauseDecoding();
+    }
+}
+
+void VideoManager::resumeVideo()
+{
+    _videoPaused = false;
+    for (VideoReceiver *receiver : std::as_const(_videoReceivers)) {
+        receiver->resumeDecoding();
     }
 }
 
@@ -876,6 +957,17 @@ void VideoManager::_initVideoReceiver(VideoReceiver *receiver, QQuickWindow *win
     receiver->setSink(sink);
 
     VideoBackend::attachSink(receiver, sink, widget);
+
+    // forwardVideo and forwardVideoHostName are restart-required settings, so they are read once.
+    // Only the main stream is forwarded: the thermal receiver would send to the same target.
+    if (!receiver->isThermal() && _videoSettings->forwardVideo()->rawValue().toBool()) {
+        receiver->setForwardHost(_videoSettings->forwardVideoHostName()->rawValue().toString());
+    }
+
+    // Receivers can be created while the application is already in the background.
+    if (_videoPaused) {
+        receiver->pauseDecoding();
+    }
 
     (void) connect(receiver, &VideoReceiver::onStartComplete, this, [this, receiver](VideoReceiver::STATUS status) {
         qCDebug(VideoManagerLog) << "Video" << receiver->name() << "Start complete, status:" << status;

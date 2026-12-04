@@ -1,5 +1,6 @@
 #include "TopLevelViewsTest.h"
 
+#include <QtCore/QRegularExpression>
 #include <QtCore/QScopeGuard>
 #include <QtQuick/QQuickItem>
 #include <QtTest/QTest>
@@ -348,6 +349,55 @@ void TopLevelViewsTest::_testSettingsDividerVisibility()
     QTRY_VERIFY(dividers[0]->isVisible());
     QTRY_VERIFY(dividers[1]->isVisible());
     QTRY_COMPARE(dividers[2]->isVisible(), ScreenToolsController::isDebug());
+}
+
+// "Multi Video" replaces the single stream URL by the two links to switch between, and the
+// forward host is only offered while forwarding is enabled.
+void TopLevelViewsTest::_testVideoSettingsMultiVideoAndForward()
+{
+    startUI();
+    if (QTest::currentTestFailed())
+        return;
+
+    VideoSettings* const videoSettings = SettingsManager::instance()->videoSettings();
+    Fact* const autoMultiVideos = videoSettings->autoMultiVideos();
+    Fact* const forwardVideo = videoSettings->forwardVideo();
+    const QVariant savedAutoMultiVideos = autoMultiVideos->rawValue();
+    const QVariant savedForwardVideo = forwardVideo->rawValue();
+    const auto restoreFacts = qScopeGuard([=] {
+        autoMultiVideos->setRawValue(savedAutoMultiVideos);
+        forwardVideo->setRawValue(savedForwardVideo);
+    });
+    autoMultiVideos->setRawValue(false);
+    forwardVideo->setRawValue(false);
+    const auto restoreVideoSource = setVideoSourceWithRestore(VideoSettings::videoSourceUDPH264);
+
+    QVERIFY(clickToolSelectDropdownButton(QStringLiteral("toolbar_viewSettings")));
+    if (!_clickSettingsButton(QStringLiteral("Video"))) {
+        return;
+    }
+    QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsPage_Video")));
+
+    QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsTextField_udpUrl")));
+    QVERIFY(!findVisibleItem(_rootItem, QStringLiteral("settingsTextField_udpUrl1"), 0));
+    QVERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsCheckBox_forwardVideo")));
+    QVERIFY(!findVisibleItem(_rootItem, QStringLiteral("settingsTextField_forwardVideoHostName"), 0));
+
+    autoMultiVideos->setRawValue(true);
+    QTRY_VERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsTextField_udpUrl1"), 0));
+    QTRY_VERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsTextField_udpUrl2"), 0));
+    QTRY_VERIFY(!findVisibleItem(_rootItem, QStringLiteral("settingsTextField_udpUrl"), 0));
+
+    // MPEG-TS shares the UDP URL but has no second link
+    setVideoSource(VideoSettings::videoSourceMPEGTS);
+    QTRY_VERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsTextField_udpUrl"), 0));
+    QTRY_VERIFY(!findVisibleItem(_rootItem, QStringLiteral("settingsTextField_udpUrl1"), 0));
+
+    // Forwarding is set up when the video receiver is created
+    expectAppMessage(QRegularExpression(QStringLiteral("Restart application")));
+    forwardVideo->setRawValue(true);
+    verifyExpectedLogMessage();
+    QTRY_VERIFY(findVisibleItem(_rootItem, QStringLiteral("settingsTextField_forwardVideoHostName"), 0));
 }
 
 // With no vehicle the component group is empty and Parameters is hidden: the divider

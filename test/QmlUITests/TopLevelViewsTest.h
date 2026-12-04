@@ -22,6 +22,7 @@ private slots:
     void _testSettingsPageUnavailableFallback();
     void _testSettingsSearchExcludesHiddenSections();
     void _testSettingsDividerVisibility();
+    void _testVideoSettingsMultiVideoAndForward();
     void _testVehicleConfigDividersNoVehicle();
     void _testDiscoveredCameraReceiverSettingsVisible();
 
