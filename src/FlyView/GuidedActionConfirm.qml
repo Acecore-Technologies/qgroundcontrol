@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 import QGroundControl
 import QGroundControl.Controls
+import QGroundControl.GeoZone
 
 Item {
     id:         control
@@ -111,6 +112,8 @@ Item {
                 }
             }
         }
+
+        GeoZoneGuidedActionWarning { confirmDialog: control }
 
         QGCCheckBox {
             id:                 optionCheckBox
